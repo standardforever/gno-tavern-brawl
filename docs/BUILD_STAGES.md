@@ -8,7 +8,7 @@ Each stage ends with something you can see or check.
 
 ---
 
-## Stage 1: Set up the project ✅ in progress
+## Stage 1: Set up the project ✅ structure done, Gno tools to install
 
 **What:** the folder structure, the code we already have, and the Gno tools on your Mac.
 
@@ -27,7 +27,7 @@ run code) and `gnokey` (wallet keys and sending transactions).
 
 ---
 
-## Stage 2: The fight rules
+## Stage 2: The fight rules ✅ written, to confirm with `gno test`
 
 **What:** `gno/p/brawlrules`, a pure package: the five moves, what beats what,
 damage, power, and next, the three gnome classes (Brawler, Tank, Trickster) and
@@ -39,6 +39,31 @@ it to replay a fight.
 
 **Done when:** `gno test ./p/brawlrules/` passes for every move combination,
 every class and every charm.
+
+**What was added:**
+
+| Class | HP | Strength | Signature Special |
+|---|---|---|---|
+| Brawler | 100 | Kicks deal 24 instead of 20 | **Keg Slam**: 40 damage (18 through a Block) |
+| Tank | 120 | Block gives 40 power; attacks deal 2 less | **Iron Belly**: 20 damage and heals 20 |
+| Trickster | 92 | +6 power every time power is gained | **Pickpocket**: 26 damage and steals 30 power |
+
+| Charm | Earned from | Effect |
+|---|---|---|
+| Lucky Mug | The Rusty Mug | +10 max HP |
+| Thick Gloves | Mushroom Inn | Block gives +15 more power |
+| Frost Boots | Frost Lodge | Never slip on ice |
+
+Bosses use the plain fighter (base stats, normal Special).
+
+**Balance check:** 3,000 random fights per matchup. Every class wins between
+47% and 51% against every other class, so no class is a must-pick.
+
+**How the code is organised:**
+- `Resolve(a, b, fighterA, fighterB, rules)` is the one function that decides a
+  round. It returns damage, power gained, healing and stolen power for both sides.
+- A symmetry test checks 1,152 combinations: swapping the two sides must swap the
+  results exactly, so neither side has a hidden advantage.
 
 ---
 

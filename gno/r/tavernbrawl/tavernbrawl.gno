@@ -91,6 +91,7 @@ type Fight struct {
 	Pow       [2]int64
 	Stake     int64
 	Rules     rules.Rules
+	Fighters  [2]rules.Fighter // class and charm each side brought (stage 3)
 	Phase     string
 	Round     int
 	Commits   [2]string
@@ -437,15 +438,34 @@ func WithdrawFees(cur realm, to address) {
 /* ---------------- game logic ---------------- */
 
 func applyRound(f *Fight) {
-	o := rules.Resolve(f.Moves[0], f.Moves[1], f.Rules)
+	o := rules.Resolve(f.Moves[0], f.Moves[1], f.Fighters[0], f.Fighters[1], f.Rules)
 	for i := 0; i < 2; i++ {
 		if f.Moves[i] == rules.Special {
 			f.Pow[i] = 0
 		}
+	}
+	for i := 0; i < 2; i++ {
 		f.HP[i] -= o.Damage[i]
 		if f.HP[i] < 0 {
 			f.HP[i] = 0
 		}
+		if f.HP[i] > 0 {
+			f.HP[i] += o.Heal[i]
+			if f.HP[i] > f.MaxHP[i] {
+				f.HP[i] = f.MaxHP[i]
+			}
+		}
+		// Pickpocket: take power from the other side.
+		if o.Steal[i] > 0 {
+			taken := o.Steal[i]
+			if taken > f.Pow[1-i] {
+				taken = f.Pow[1-i]
+			}
+			f.Pow[1-i] -= taken
+			f.Pow[i] += taken
+		}
+	}
+	for i := 0; i < 2; i++ {
 		f.Pow[i] += o.Power[i]
 		if f.Pow[i] > rules.MaxPower {
 			f.Pow[i] = rules.MaxPower
