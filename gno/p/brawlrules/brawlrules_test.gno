@@ -92,7 +92,7 @@ func TestFumble(t *testing.T) {
 func TestParseMove(t *testing.T) {
 	m, ok := ParseMove("kick")
 	uassert.True(t, ok)
-	uassert.Equal(t, Kick, m)
+	uassert.Equal(t, "kick", m.String())
 	_, ok = ParseMove("fumble")
 	uassert.False(t, ok)
 	_, ok = ParseMove("headbutt")
@@ -158,10 +158,10 @@ func TestFrostBootsNoSlip(t *testing.T) {
 func TestParseClassAndCharm(t *testing.T) {
 	c, ok := ParseClass("tank")
 	uassert.True(t, ok)
-	uassert.Equal(t, Tank, c)
+	uassert.Equal(t, "tank", c.String())
 	_, ok = ParseClass("plain")
 	uassert.False(t, ok)
 	ch, ok := ParseCharm("frost-boots")
 	uassert.True(t, ok)
-	uassert.Equal(t, FrostBoots, ch)
+	uassert.Equal(t, "frost-boots", ch.String())
 }

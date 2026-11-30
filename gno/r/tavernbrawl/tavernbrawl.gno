@@ -620,7 +620,8 @@ func mustMove(s string) rules.Move {
 }
 
 func mustFight(id int) *Fight {
-	v, ok := fights.Get(fkey(id))
+	v := fights.Get(fkey(id))
+	ok := v != nil
 	if !ok {
 		panic("fight not found")
 	}
@@ -647,7 +648,7 @@ func mustStage(id string) Stage {
 }
 
 func getProfile(a address) *Profile {
-	if v, ok := profiles.Get(string(a)); ok {
+	if v := profiles.Get(string(a)); v != nil {
 		return v.(*Profile)
 	}
 	p := &Profile{Addr: a}

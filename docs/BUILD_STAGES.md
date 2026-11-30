@@ -8,7 +8,7 @@ Each stage ends with something you can see or check.
 
 ---
 
-## Stage 1: Set up the project ✅ structure done, Gno tools to install
+## Stage 1: Set up the project ✅ done
 
 **What:** the folder structure, the code we already have, and the Gno tools on your Mac.
 
@@ -25,9 +25,17 @@ run code) and `gnokey` (wallet keys and sending transactions).
 
 **Done when:** the repo has this structure, and `gno version` works on your Mac.
 
+**What happened:** the Gno tools were built from source (Go 1.27, Gno `develop`
+from 27 Nov 2026). The first real `gno test` run found three things the
+stand-in tests had missed, all fixed:
+- package paths must contain a real address, so `scripts/test.sh` swaps in a
+  test address;
+- `uassert.Equal` can't compare our own types, so tests compare names;
+- `avl.Tree.Get` now returns one value (nil when missing), not two.
+
 ---
 
-## Stage 2: The fight rules ✅ written, to confirm with `gno test`
+## Stage 2: The fight rules ✅ done
 
 **What:** `gno/p/brawlrules`, a pure package: the five moves, what beats what,
 damage, power, and next, the three gnome classes (Brawler, Tank, Trickster) and

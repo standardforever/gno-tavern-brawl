@@ -86,7 +86,8 @@ func renderHome() string {
 }
 
 func renderFight(id int) string {
-	v, ok := fights.Get(fkey(id))
+	v := fights.Get(fkey(id))
+	ok := v != nil
 	if !ok {
 		return "# Fight not found"
 	}
@@ -122,7 +123,8 @@ func renderFight(id int) string {
 }
 
 func renderPlayer(a address) string {
-	v, ok := profiles.Get(string(a))
+	v := profiles.Get(string(a))
+	ok := v != nil
 	if !ok {
 		return "# No fighter at this address yet"
 	}
@@ -145,7 +147,8 @@ func renderPlayer(a address) string {
 
 // FightJSON returns one fight as JSON.
 func FightJSON(id int) string {
-	v, ok := fights.Get(fkey(id))
+	v := fights.Get(fkey(id))
+	ok := v != nil
 	if !ok {
 		return "null"
 	}
@@ -181,7 +184,8 @@ func PendingHouseJSON() string {
 
 // ProfileJSON returns a player's record.
 func ProfileJSON(a address) string {
-	v, ok := profiles.Get(string(a))
+	v := profiles.Get(string(a))
+	ok := v != nil
 	if !ok {
 		return "null"
 	}
@@ -231,7 +235,7 @@ func nameOf(a address) string {
 	if a == house {
 		return "The House"
 	}
-	if v, ok := profiles.Get(string(a)); ok {
+	if v := profiles.Get(string(a)); v != nil {
 		if n := v.(*Profile).Name; n != "" {
 			return n
 		}

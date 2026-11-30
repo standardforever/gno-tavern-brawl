@@ -40,13 +40,15 @@ docs/BUILD_STAGES.md  how the project is built, stage by stage
 
 ## Test
 
-Install the Gno toolchain (https://docs.gno.land), then:
+Install the Gno toolchain (https://docs.gno.land), then from the repo root:
 
 ```
-cd gno
-gno test ./p/brawlrules/
-gno test ./r/tavernbrawl/
+scripts/test.sh        # add -v to see each test
 ```
+
+It runs the rules tests, the realm tests and `gno lint`. The package paths
+contain a `YOUR_ADDRESS` placeholder that Gno rejects, so the script tests a
+temporary copy with Gno's standard test address put in.
 
 ## Deploy to the Onyx testnet
 
