@@ -1,0 +1,664 @@
+// Package tavernbrawl is a fighting game of mind games on Gno.land.
+//
+// Each round both fighters pick a secret move at the same time. Moves are
+// sealed as hashes first and opened afterwards, so nobody can change a move
+// after seeing the other one.
+//
+// Two kinds of fight:
+//
+//   - Duels: two players lock the same stake in GNOT. Both seal a move, both
+//     open it, and the realm resolves the round. Knock the other gnome out and
+//     the realm pays you the pot minus a 2% tavern fee.
+//   - Boss fights: free fights against the house's gnomes (Pip, Bramble,
+//     Old Tock). The house seals the boss's move first, you send yours, then
+//     the house must open its seal. Beat a boss to earn XP and unlock the next
+//     tavern.
+//
+// If anyone stops answering, the other side can claim the fight once the
+// round's deadline (in blocks) has passed.
+package tavernbrawl
+
+import (
+	"chain"
+	"chain/banker"
+	"chain/runtime"
+	"chain/runtime/unsafe"
+	"crypto/sha256"
+	"strconv"
+	"strings"
+
+	"gno.land/p/nt/avl/v0"
+
+	rules "gno.land/p/YOUR_ADDRESS/brawlrules/v0"
+)
+
+const (
+	Denom        = "ugnot"
+	FeeBps       = 200 // 2% of the pot
+	MaxStake     = int64(1_000_000_000)
+	StartHP      = int64(100)
+	MaxRounds    = 40
+	ActionWindow = int64(300) // blocks each side has to act in a round
+	MinSaltLen   = 16
+	recentMax    = 20
+)
+
+// Fight phases.
+const (
+	PhaseOpen        = "open"         // duel waiting for an opponent
+	PhaseCommit      = "commit"       // duel: both seal a move
+	PhaseReveal      = "reveal"       // duel: both open their seal
+	PhaseHouse       = "house"        // boss: waiting for the house to seal
+	PhasePlayer      = "player"       // boss: waiting for the player's move
+	PhaseHouseReveal = "house-reveal" // boss: waiting for the house to open its seal
+	PhaseDone        = "done"
+	PhaseCancelled   = "cancelled"
+)
+
+// Stage is one tavern of the boss campaign.
+type Stage struct {
+	ID       string
+	Name     string
+	Boss     string
+	BossHP   int64
+	XP       int64
+	Rules    rules.Rules
+	Requires string // stage that must be cleared first
+}
+
+var stages = []Stage{
+	{ID: "rusty", Name: "The Rusty Mug", Boss: "Pip", BossHP: 90, XP: 100, Rules: rules.Rules{PowerMult: 1}},
+	{ID: "mush", Name: "Mushroom Inn", Boss: "Bramble", BossHP: 100, XP: 150, Rules: rules.Rules{PowerMult: 2}, Requires: "rusty"},
+	{ID: "frost", Name: "Frost Lodge", Boss: "Old Tock", BossHP: 110, XP: 200, Rules: rules.Rules{PowerMult: 1, Ice: true}, Requires: "mush"},
+}
+
+// Round is one finished exchange, kept so anyone can replay the fight.
+type Round struct {
+	N     int
+	Moves [2]rules.Move
+	Out   rules.Outcome
+	HP    [2]int64
+}
+
+// Fight is a duel or a boss fight. Side 0 is the player who started it.
+type Fight struct {
+	ID        int
+	Boss      bool
+	Stage     string
+	Players   [2]address
+	HP        [2]int64
+	MaxHP     [2]int64
+	Pow       [2]int64
+	Stake     int64
+	Rules     rules.Rules
+	Phase     string
+	Round     int
+	Commits   [2]string
+	Moves     [2]rules.Move
+	Acted     [2]bool
+	Deadline  int64
+	Winner    int // -1 not decided, 0 or 1, 2 for a draw
+	EndReason string
+	History   []Round
+	Created   int64
+}
+
+// Profile is a player's record, kept on-chain.
+type Profile struct {
+	Addr       address
+	Name       string
+	XP         int64
+	BossWins   int
+	BossLosses int
+	DuelWins   int
+	DuelLosses int
+	Earned     int64 // net GNOT won in duels, in ugnot
+	Cleared    []string
+	GoldenHat  bool
+}
+
+var (
+	admin    address
+	house    address
+	fights   avl.Tree // padded id -> *Fight
+	profiles avl.Tree // address -> *Profile
+	nextID   int
+	feesHeld int64
+	recent   []int // ids of recently finished fights, newest last
+
+	houseTimeouts int // boss fights the house left unfinished, shown on the page
+)
+
+func init() {
+	admin = unsafe.OriginCaller()
+	house = admin
+}
+
+/* ---------------- duels ---------------- */
+
+// CreateDuel opens a duel. Send exactly `stake` ugnot with the call
+// (0 for a friendly fight). Returns the fight id.
+func CreateDuel(cur realm, stake int64) int {
+	requireUser(cur)
+	caller := cur.Previous().Address()
+	if stake < 0 || stake > MaxStake {
+		panic("stake out of range")
+	}
+	if sentUgnot() != stake {
+		panic("send exactly the stake in ugnot")
+	}
+	nextID++
+	f := &Fight{
+		ID:      nextID,
+		Stage:   "duel",
+		Players: [2]address{caller, address("")},
+		HP:      [2]int64{StartHP, StartHP},
+		MaxHP:   [2]int64{StartHP, StartHP},
+		Stake:   stake,
+		Rules:   rules.Rules{PowerMult: 1},
+		Phase:   PhaseOpen,
+		Winner:  -1,
+		Created: runtime.ChainHeight(),
+	}
+	fights.Set(fkey(f.ID), f)
+	getProfile(caller)
+	chain.Emit("DuelCreated", "id", strconv.Itoa(f.ID), "stake", strconv.FormatInt(stake, 10))
+	return f.ID
+}
+
+// CancelDuel takes back an open duel nobody has joined yet.
+func CancelDuel(cur realm, id int) {
+	f := mustFight(id)
+	if f.Phase != PhaseOpen {
+		panic("duel is not open")
+	}
+	if cur.Previous().Address() != f.Players[0] {
+		panic("only the creator can cancel")
+	}
+	f.Phase = PhaseCancelled
+	f.EndReason = "cancelled"
+	bk := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+	pay(bk, cur.Address(), f.Players[0], f.Stake)
+	chain.Emit("DuelCancelled", "id", strconv.Itoa(id))
+}
+
+// JoinDuel accepts an open duel. Send exactly the duel's stake.
+func JoinDuel(cur realm, id int) {
+	requireUser(cur)
+	f := mustFight(id)
+	caller := cur.Previous().Address()
+	if f.Phase != PhaseOpen {
+		panic("duel is not open")
+	}
+	if caller == f.Players[0] {
+		panic("you can't fight yourself")
+	}
+	if sentUgnot() != f.Stake {
+		panic("send exactly the duel's stake in ugnot")
+	}
+	f.Players[1] = caller
+	getProfile(caller)
+	f.Round = 1
+	f.Phase = PhaseCommit
+	f.Deadline = runtime.ChainHeight() + ActionWindow
+	chain.Emit("DuelJoined", "id", strconv.Itoa(id))
+}
+
+// Commit seals your move for this round of a duel.
+// hash = CommitHash(id, round, yourAddress, move, salt), computed on your device.
+func Commit(cur realm, id int, hash string) {
+	f := mustFight(id)
+	if f.Boss || f.Phase != PhaseCommit {
+		panic("not the time to seal a move")
+	}
+	s := mustSide(f, cur.Previous().Address())
+	if f.Acted[s] {
+		panic("you already sealed this round")
+	}
+	if len(hash) != 64 {
+		panic("hash must be 64 hex characters")
+	}
+	f.Commits[s] = hash
+	f.Acted[s] = true
+	if f.Acted[0] && f.Acted[1] {
+		f.Phase = PhaseReveal
+		f.Acted = [2]bool{false, false}
+		f.Deadline = runtime.ChainHeight() + ActionWindow
+	}
+	chain.Emit("Sealed", "id", strconv.Itoa(id), "round", strconv.Itoa(f.Round), "side", strconv.Itoa(s))
+}
+
+// Reveal opens your seal. The move and salt must match what you sealed.
+// A Special opened without full power turns into a fumble.
+func Reveal(cur realm, id int, move, salt string) {
+	f := mustFight(id)
+	if f.Boss || f.Phase != PhaseReveal {
+		panic("not the time to open a seal")
+	}
+	caller := cur.Previous().Address()
+	s := mustSide(f, caller)
+	if f.Acted[s] {
+		panic("you already opened your seal")
+	}
+	m := mustMove(move)
+	checkSalt(salt)
+	if CommitHash(f.ID, f.Round, caller, move, salt) != f.Commits[s] {
+		panic("reveal does not match your seal")
+	}
+	if m == rules.Special && f.Pow[s] < rules.MaxPower {
+		m = rules.Fumble
+	}
+	f.Moves[s] = m
+	f.Acted[s] = true
+	if f.Acted[0] && f.Acted[1] {
+		applyRound(f)
+		if f.Phase == PhaseDone {
+			bk := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+			settle(bk, cur.Address(), f)
+		}
+	}
+}
+
+/* ---------------- boss fights ---------------- */
+
+// StartBoss starts a free fight against a tavern's boss. Stages unlock in order.
+func StartBoss(cur realm, stageID string) int {
+	requireUser(cur)
+	caller := cur.Previous().Address()
+	st := mustStage(stageID)
+	p := getProfile(caller)
+	if st.Requires != "" && !hasCleared(p, st.Requires) {
+		panic("clear " + st.Requires + " first")
+	}
+	nextID++
+	f := &Fight{
+		ID:       nextID,
+		Boss:     true,
+		Stage:    st.ID,
+		Players:  [2]address{caller, house},
+		HP:       [2]int64{StartHP, st.BossHP},
+		MaxHP:    [2]int64{StartHP, st.BossHP},
+		Rules:    st.Rules,
+		Phase:    PhaseHouse,
+		Round:    1,
+		Winner:   -1,
+		Deadline: runtime.ChainHeight() + ActionWindow,
+		Created:  runtime.ChainHeight(),
+	}
+	fights.Set(fkey(f.ID), f)
+	chain.Emit("BossStarted", "id", strconv.Itoa(f.ID), "stage", st.ID)
+	return f.ID
+}
+
+// HouseCommit is called by the house to seal the boss's move for this round.
+func HouseCommit(cur realm, id int, hash string) {
+	f := mustFight(id)
+	requireHouse(cur)
+	if !f.Boss || f.Phase != PhaseHouse {
+		panic("not the time for the house to seal")
+	}
+	if len(hash) != 64 {
+		panic("hash must be 64 hex characters")
+	}
+	f.Commits[1] = hash
+	f.Phase = PhasePlayer
+	f.Deadline = runtime.ChainHeight() + ActionWindow
+}
+
+// Play sends your move in a boss fight. The boss's move is already sealed.
+func Play(cur realm, id int, move string) {
+	f := mustFight(id)
+	if !f.Boss || f.Phase != PhasePlayer {
+		panic("not your turn")
+	}
+	if cur.Previous().Address() != f.Players[0] {
+		panic("not your fight")
+	}
+	m := mustMove(move)
+	if m == rules.Special && f.Pow[0] < rules.MaxPower {
+		panic("your power bar is not full")
+	}
+	f.Moves[0] = m
+	f.Phase = PhaseHouseReveal
+	f.Deadline = runtime.ChainHeight() + ActionWindow
+	chain.Emit("Played", "id", strconv.Itoa(id), "round", strconv.Itoa(f.Round), "move", move)
+}
+
+// HouseReveal opens the boss's seal and resolves the round. To save a
+// transaction, the house can pass the seal for the next round in nextHash.
+func HouseReveal(cur realm, id int, move, salt, nextHash string) {
+	f := mustFight(id)
+	requireHouse(cur)
+	if !f.Boss || f.Phase != PhaseHouseReveal {
+		panic("not the time for the house to open its seal")
+	}
+	m := mustMove(move)
+	checkSalt(salt)
+	if CommitHash(f.ID, f.Round, f.Players[1], move, salt) != f.Commits[1] {
+		panic("house reveal does not match its seal")
+	}
+	if m == rules.Special && f.Pow[1] < rules.MaxPower {
+		m = rules.Fumble
+	}
+	f.Moves[1] = m
+	applyRound(f)
+	if f.Phase == PhaseDone {
+		bk := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+		settle(bk, cur.Address(), f)
+		return
+	}
+	if nextHash != "" {
+		if len(nextHash) != 64 {
+			panic("hash must be 64 hex characters")
+		}
+		f.Commits[1] = nextHash
+		f.Phase = PhasePlayer
+	}
+}
+
+/* ---------------- timeouts ---------------- */
+
+// ClaimTimeout ends a fight whose deadline has passed. In a duel, whoever
+// acted wins the pot; if nobody acted, both stakes are refunded. In a boss
+// fight, an idle player loses and an idle house voids the fight.
+// Anyone may call it.
+func ClaimTimeout(cur realm, id int) {
+	f := mustFight(id)
+	if f.Phase == PhaseOpen || f.Phase == PhaseDone || f.Phase == PhaseCancelled {
+		panic("fight is not running")
+	}
+	if runtime.ChainHeight() <= f.Deadline {
+		panic("deadline has not passed")
+	}
+	if f.Boss {
+		if f.Phase == PhasePlayer {
+			f.Winner = 1
+			f.EndReason = "player timed out"
+		} else {
+			// The house can stall but never fake a result: the fight is void
+			// and the stall is counted in public.
+			f.Winner = 2
+			f.EndReason = "house timed out"
+			houseTimeouts++
+		}
+	} else {
+		switch {
+		case f.Acted[0] && !f.Acted[1]:
+			f.Winner = 0
+		case f.Acted[1] && !f.Acted[0]:
+			f.Winner = 1
+		default:
+			f.Winner = 2
+		}
+		f.EndReason = "timeout"
+	}
+	f.Phase = PhaseDone
+	bk := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+	settle(bk, cur.Address(), f)
+}
+
+/* ---------------- profiles & admin ---------------- */
+
+// SetName sets your fighter name: 1-20 letters, digits, spaces, - or _.
+func SetName(cur realm, name string) {
+	if len(name) < 1 || len(name) > 20 {
+		panic("name must be 1-20 characters")
+	}
+	for _, c := range name {
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '_'
+		if !ok {
+			panic("name has a character that is not allowed")
+		}
+	}
+	getProfile(cur.Previous().Address()).Name = name
+}
+
+// SetHouse changes the address that plays the bosses. Admin only.
+func SetHouse(cur realm, a address) {
+	requireAdmin(cur)
+	house = a
+}
+
+// SetAdmin hands the admin role to another address. Admin only.
+func SetAdmin(cur realm, a address) {
+	requireAdmin(cur)
+	admin = a
+}
+
+// WithdrawFees sends the collected tavern fees. Admin only.
+func WithdrawFees(cur realm, to address) {
+	requireAdmin(cur)
+	amt := feesHeld
+	feesHeld = 0
+	bk := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+	pay(bk, cur.Address(), to, amt)
+}
+
+/* ---------------- game logic ---------------- */
+
+func applyRound(f *Fight) {
+	o := rules.Resolve(f.Moves[0], f.Moves[1], f.Rules)
+	for i := 0; i < 2; i++ {
+		if f.Moves[i] == rules.Special {
+			f.Pow[i] = 0
+		}
+		f.HP[i] -= o.Damage[i]
+		if f.HP[i] < 0 {
+			f.HP[i] = 0
+		}
+		f.Pow[i] += o.Power[i]
+		if f.Pow[i] > rules.MaxPower {
+			f.Pow[i] = rules.MaxPower
+		}
+	}
+	f.History = append(f.History, Round{N: f.Round, Moves: f.Moves, Out: o, HP: f.HP})
+	chain.Emit("Round", "id", strconv.Itoa(f.ID), "round", strconv.Itoa(f.Round),
+		"a", f.Moves[0].String(), "b", f.Moves[1].String(),
+		"hpA", strconv.FormatInt(f.HP[0], 10), "hpB", strconv.FormatInt(f.HP[1], 10))
+
+	ko0, ko1 := f.HP[0] == 0, f.HP[1] == 0
+	switch {
+	case ko0 && ko1:
+		f.Winner, f.EndReason = 2, "double knockout"
+	case ko1:
+		f.Winner, f.EndReason = 0, "knockout"
+	case ko0:
+		f.Winner, f.EndReason = 1, "knockout"
+	case f.Round >= MaxRounds:
+		// Compare health as a share of each side's max HP.
+		a, b := f.HP[0]*f.MaxHP[1], f.HP[1]*f.MaxHP[0]
+		f.EndReason = "last round"
+		if a > b {
+			f.Winner = 0
+		} else if b > a {
+			f.Winner = 1
+		} else {
+			f.Winner = 2
+		}
+	}
+	if f.Winner != -1 {
+		f.Phase = PhaseDone
+		return
+	}
+	f.Round++
+	f.Commits = [2]string{"", ""}
+	f.Moves = [2]rules.Move{rules.Fumble, rules.Fumble}
+	f.Acted = [2]bool{false, false}
+	f.Deadline = runtime.ChainHeight() + ActionWindow
+	if f.Boss {
+		f.Phase = PhaseHouse
+	} else {
+		f.Phase = PhaseCommit
+	}
+}
+
+// settle pays out and updates profiles once a fight is done.
+func settle(bk banker.Banker, self address, f *Fight) {
+	recent = append(recent, f.ID)
+	if len(recent) > recentMax {
+		recent = recent[len(recent)-recentMax:]
+	}
+	chain.Emit("FightOver", "id", strconv.Itoa(f.ID), "winner", strconv.Itoa(f.Winner), "reason", f.EndReason)
+
+	if f.Boss {
+		p := getProfile(f.Players[0])
+		if f.Winner == 0 {
+			p.BossWins++
+			st := mustStage(f.Stage)
+			if hasCleared(p, st.ID) {
+				p.XP += st.XP / 4
+			} else {
+				p.XP += st.XP
+				p.Cleared = append(p.Cleared, st.ID)
+			}
+			if st.ID == "frost" {
+				p.GoldenHat = true
+			}
+		} else if f.Winner == 1 {
+			p.BossLosses++
+		}
+		return
+	}
+
+	pot := f.Stake * 2
+	if f.Winner == 2 {
+		pay(bk, self, f.Players[0], f.Stake)
+		pay(bk, self, f.Players[1], f.Stake)
+		return
+	}
+	fee := pot * FeeBps / 10000
+	feesHeld += fee
+	winner, loser := f.Players[f.Winner], f.Players[1-f.Winner]
+	pay(bk, self, winner, pot-fee)
+	pw, pl := getProfile(winner), getProfile(loser)
+	pw.DuelWins++
+	pw.XP += 25
+	pw.Earned += pot - fee - f.Stake
+	pl.DuelLosses++
+	pl.Earned -= f.Stake
+}
+
+/* ---------------- helpers ---------------- */
+
+// CommitHash is the seal for a move. Compute it on your own device, never on a
+// node, or the node sees your move. Format:
+// sha256("tavernbrawl|<id>|<round>|<address>|<move>|<salt>") in hex.
+// The address is inside the hash, so copying another player's seal is useless.
+func CommitHash(id int, round int, player address, move, salt string) string {
+	h := sha256.Sum256([]byte("tavernbrawl|" + strconv.Itoa(id) + "|" + strconv.Itoa(round) + "|" + string(player) + "|" + move + "|" + salt))
+	return toHex(h[:])
+}
+
+func pay(bk banker.Banker, from, to address, amt int64) {
+	if amt <= 0 {
+		return
+	}
+	bk.SendCoins(from, to, chain.Coins{{Denom, amt}})
+}
+
+func sentUgnot() int64 {
+	var total int64
+	for _, c := range unsafe.OriginSend() {
+		if c.Denom != Denom {
+			panic("only ugnot is accepted")
+		}
+		total += c.Amount
+	}
+	return total
+}
+
+func requireUser(cur realm) {
+	if !cur.Previous().IsUserCall() {
+		panic("call this directly from your wallet")
+	}
+}
+
+func requireHouse(cur realm) {
+	if cur.Previous().Address() != house {
+		panic("only the house can do this")
+	}
+}
+
+func requireAdmin(cur realm) {
+	if cur.Previous().Address() != admin {
+		panic("admin only")
+	}
+}
+
+func checkSalt(salt string) {
+	if len(salt) < MinSaltLen || strings.Contains(salt, "|") {
+		panic("salt must be at least 16 characters and contain no |")
+	}
+}
+
+func mustMove(s string) rules.Move {
+	m, ok := rules.ParseMove(s)
+	if !ok {
+		panic("unknown move: use punch, kick, grab, block or special")
+	}
+	return m
+}
+
+func mustFight(id int) *Fight {
+	v, ok := fights.Get(fkey(id))
+	if !ok {
+		panic("fight not found")
+	}
+	return v.(*Fight)
+}
+
+func mustSide(f *Fight, a address) int {
+	if f.Players[0] == a {
+		return 0
+	}
+	if f.Players[1] == a {
+		return 1
+	}
+	panic("you are not in this fight")
+}
+
+func mustStage(id string) Stage {
+	for _, s := range stages {
+		if s.ID == id {
+			return s
+		}
+	}
+	panic("unknown stage")
+}
+
+func getProfile(a address) *Profile {
+	if v, ok := profiles.Get(string(a)); ok {
+		return v.(*Profile)
+	}
+	p := &Profile{Addr: a}
+	profiles.Set(string(a), p)
+	return p
+}
+
+func hasCleared(p *Profile, id string) bool {
+	for _, c := range p.Cleared {
+		if c == id {
+			return true
+		}
+	}
+	return false
+}
+
+func fkey(id int) string {
+	s := strconv.Itoa(id)
+	for len(s) < 10 {
+		s = "0" + s
+	}
+	return s
+}
+
+const hexDigits = "0123456789abcdef"
+
+func toHex(b []byte) string {
+	out := make([]byte, len(b)*2)
+	for i, x := range b {
+		out[i*2] = hexDigits[x>>4]
+		out[i*2+1] = hexDigits[x&15]
+	}
+	return string(out)
+}

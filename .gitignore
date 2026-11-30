@@ -1,0 +1,17 @@
+# OS and editors
+.DS_Store
+.vscode/
+.idea/
+
+# Node (house bot, web app)
+node_modules/
+dist/
+.env
+.env.*
+
+# House bot secrets: salts and keys must never be committed
+house-bot/salts/
+*.key
+
+# Build output
+*.bak

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tavern Brawl Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Barlow:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: an arcade fighting game in gnome taverns, loud and playful
+   IDEA a side-view fighting-game stage: health bars up top, two gnomes squaring off on a tavern floor
+   PICTURE the arena: tavern scene behind, big posed fighters, sealed move cards, hit sparks
+   COLOUR each tavern owns a palette: wine and wood, glowing mushrooms, frost blue, royal purple and gold
+   TYPE Pirata One for signs, KO and move calls + Barlow for text, JetBrains Mono only for hashes
+   LAYOUT laptop: arena and move buttons left, realm log right; phone: bar, arena, moves, chart, log */
+:root{color-scheme:dark;--ink:#f6e9dc;--mute:#d2bcb0;--line:#ffffff22;--bad:#ff8a7a;--teal:#45d4c4}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+[data-s=rusty]{--bg:#2a0f17;--panel:#3a1620;--floor:#5a2a1a;--acc:#f2c14e}
+[data-s=mush]{--bg:#0d2420;--panel:#143430;--floor:#3b2a1a;--acc:#ff7ad9}
+[data-s=frost]{--bg:#0e1f33;--panel:#16304a;--floor:#a9cfe3;--acc:#9fe6ff}
+[data-s=gold]{--bg:#221236;--panel:#2f1c48;--floor:#6b4a1a;--acc:#ffd25e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip;transition:background .4s}
+h1,h2,h3{font-family:"Pirata One",Georgia,serif;font-weight:400;line-height:1.05;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(36px,5vw,52px)}
+h2{font-size:30px}
+h3{font-size:26px}
+p{margin:0}
+.hash{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;color:var(--teal);overflow-wrap:anywhere}
+button{font:600 16px Barlow,sans-serif;color:var(--ink)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:2px solid var(--line);background:#ffffff12;cursor:pointer}
+.btn.main{background:var(--acc);color:#1a0a10;border-color:var(--acc)}
+.btn.ghost{background:transparent;border-style:dashed;color:var(--mute)}
+.btn.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 25%,transparent)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.wrap{padding:20px max(4vw,16px) 36px;max-width:1300px;margin-inline:auto}
+/* map */
+.maphead{display:flex;flex-wrap:wrap;gap:16px 32px;justify-content:space-between;align-items:end;margin-bottom:22px}
+.maphead p{color:var(--mute);max-width:58ch;margin-top:6px}
+.rank{min-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.rank b{font-family:"Pirata One",serif;font-size:26px;font-weight:400;color:var(--acc)}
+.bar{height:10px;border-radius:9px;background:#ffffff1a;margin:6px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:9px}
+.rank span{color:var(--mute);font-size:14px}
+.path{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr))}
+.card{background:var(--panel);border-radius:18px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
+.card .mini{position:relative;height:180px;background:var(--bg)}
+.card .mini svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.card .mini .ftr{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);height:150px;width:auto}
+.card .body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card .tag{color:var(--acc);font-weight:700;font-size:14px}
+.card .who{color:var(--mute);font-size:15px}
+.card .rule{font-weight:600}
+.card .btn{margin-top:auto;align-self:start}
+.card.locked .mini{filter:grayscale(.85) brightness(.55)}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:#ffffff18;white-space:nowrap}
+.chip.ok{background:var(--acc);color:#1a0a10}
+.sec{margin-top:30px}
+.why{display:grid;gap:14px 26px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));margin-top:12px}
+.why b{display:block;color:var(--acc)}
+.skins{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.fine{color:var(--mute);font-size:14px;margin-top:26px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+/* game */
+.gbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px}
+.gbar h2{font-size:clamp(28px,4vw,40px)}
+.gbar .chip{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--ink)}
+.grid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){.grid{grid-template-columns:minmax(0,1fr) 320px;align-items:start}}
+.arena{position:relative;aspect-ratio:16/9;width:100%;border-radius:20px;overflow:hidden;background:var(--panel)}
+.arena svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.floor{position:absolute;left:0;right:0;bottom:0;height:20%;background:linear-gradient(var(--floor),color-mix(in srgb,var(--floor) 55%,#000));box-shadow:0 -4px 0 #00000040}
+.hud{position:absolute;top:0;left:0;right:0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;padding:12px 14px;align-items:start;z-index:2}
+.side b{font-size:17px;text-shadow:0 2px 0 #0008}
+.side.r{text-align:right}
+.hp{height:18px;border-radius:6px;background:#000a;border:2px solid #fff8;overflow:hidden;margin:3px 0}
+.hp i{display:block;height:100%;background:linear-gradient(90deg,#e8452c,#ffd25e);transition:width .5s}
+.side.r .hp i{margin-left:auto;background:linear-gradient(270deg,#e8452c,#ffd25e)}
+.pw{height:8px;border-radius:4px;background:#000a;overflow:hidden;width:70%}
+.side.r .pw{margin-left:auto}
+.pw i{display:block;height:100%;background:var(--acc);transition:width .5s}
+.pw.full i{background:#fff;box-shadow:0 0 10px var(--acc)}
+.side small{font-size:13px;color:#fff;opacity:.85}
+.rnd{font-family:"Pirata One",serif;font-size:26px;text-align:center;line-height:1;text-shadow:0 2px 0 #0008}
+.rnd small{display:block;font-family:Barlow,sans-serif;font-size:13px}
+.fw{position:absolute;bottom:5%;width:24%;aspect-ratio:120/160;z-index:1}
+.fw.f0{left:14%}
+.fw.f1{right:14%}
+.fw svg{width:100%;height:100%;overflow:visible}
+.lunge0{animation:l0 .55s ease-out}
+.lunge1{animation:l1 .55s ease-out}
+.shake{animation:sh .4s}
+@keyframes l0{40%{transform:translateX(45%)}}
+@keyframes l1{40%{transform:translateX(-45%)}}
+@keyframes sh{20%{transform:translateX(-6%)}40%{transform:translateX(5%)}60%{transform:translateX(-4%)}80%{transform:translateX(2%)}}
+.card-mv{position:absolute;bottom:calc(5% + 24% * 160 / 120 * 16 / 9 + 8px);bottom:58%;padding:4px 12px;border-radius:10px;background:#0b0508e6;border:2px solid var(--acc);font-family:"Pirata One",serif;font-size:24px;z-index:3;white-space:nowrap}
+.card-mv.m0{left:16%}
+.card-mv.m1{right:16%}
+.card-mv.sealed{border-style:dashed;color:var(--mute);font-family:Barlow,sans-serif;font-size:15px;font-weight:700}
+.spark{position:absolute;bottom:34%;width:13%;aspect-ratio:1;z-index:4;pointer-events:none;animation:pop .6s ease-out both}
+.spark.k0{left:22%}
+.spark.k1{right:22%}
+@keyframes pop{from{transform:scale(.2);opacity:1}to{transform:scale(1.25);opacity:0}}
+@media(prefers-reduced-motion:reduce){.lunge0,.lunge1,.shake,.spark{animation:none}body{transition:none}.hp i,.pw i{transition:none}}
+.msg{position:absolute;left:50%;top:30%;transform:translateX(-50%);width:min(46%,420px);text-align:center;z-index:3;text-shadow:0 2px 0 #000a}
+.msg .big{font-family:"Pirata One",serif;font-size:clamp(28px,4.4vw,48px);line-height:1;color:var(--acc)}
+.msg p{font-weight:700;font-size:16px;text-wrap:balance}
+.bubble{position:absolute;bottom:62%;width:max-content;max-width:200px;background:#fff;color:#1a0a10;font-weight:700;font-size:14px;line-height:1.3;padding:7px 11px;border-radius:12px;z-index:4}
+.bubble.b1{right:6%}
+.bubble.b0{left:6%}
+.ov{position:absolute;inset:0;z-index:6;background:#05020399;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px}
+.vs{display:flex;align-items:end;gap:clamp(12px,4vw,40px)}
+.vs div{display:flex;flex-direction:column;align-items:center;font-weight:700}
+.vs svg{height:clamp(90px,16vw,150px);width:auto}
+.vsx{font-family:"Pirata One",serif;font-size:clamp(44px,8vw,80px);color:var(--acc);line-height:1;align-self:center}
+.ov h2{font-size:clamp(26px,4vw,42px)}
+.ov .ko{font-size:clamp(52px,10vw,96px);color:var(--acc);font-family:"Pirata One",serif;line-height:1}
+.ov .rule{background:color-mix(in srgb,var(--acc) 22%,#000);padding:6px 12px;border-radius:10px;font-weight:600;max-width:46ch}
+.ov .quote{font-style:italic;color:#fff;max-width:40ch}
+.ov .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.controls{margin-top:14px;padding:16px;border-radius:16px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.controls .note{color:var(--mute)}
+.seal{font-size:15px}
+.moves{display:grid;gap:8px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.mvb{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:14px;border:2px solid var(--line);background:#ffffff10;cursor:pointer;min-height:84px}
+.mvb svg{width:30px;height:30px;color:var(--acc)}
+.mvb span{font-size:15px}
+.mvb small{font-size:13px;color:var(--mute);font-weight:500}
+.mvb:hover:not(:disabled){border-color:var(--acc)}
+.mvb:disabled{opacity:.35;cursor:not-allowed}
+.mvb.sp:not(:disabled){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.chart{display:grid;gap:4px 16px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));font-size:15px;padding:10px 12px;border-radius:12px;background:#00000033}
+.chart b{color:var(--acc)}
+.tip{font-size:15px}
+.tip b{color:var(--acc)}
+.chain{background:#00000040;border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;max-height:760px}
+.chain p{margin:4px 0 10px;color:var(--mute);font-size:14px}
+.chain ol{list-style:none;margin:0;padding:0;overflow-y:auto;display:flex;flex-direction:column-reverse;gap:6px;min-height:200px}
+.chain li{font-size:14px;line-height:1.4;padding:7px 9px;border-radius:8px;background:#ffffff0a;border-left:3px solid var(--teal)}
+.chain li .blk{color:var(--mute);font-size:12px;margin-right:6px;font-family:"JetBrains Mono",monospace}
+.chain li code{color:var(--teal);font-weight:600;font-size:13px;font-family:"JetBrains Mono",monospace}
+.chain li.bad{border-left-color:var(--bad)}
+.chain li.bad code{color:var(--bad)}
+.chain li.local{border-left-color:var(--acc)}
+.chain li.local code{color:var(--acc)}
+@media(max-width:600px){
+.arena{aspect-ratio:4/3.4}
+.fw{width:34%}
+.fw.f0{left:6%}
+.fw.f1{right:6%}
+.card-mv{font-size:19px;bottom:60%}
+.card-mv.m0{left:4%}
+.card-mv.m1{right:4%}
+.msg{width:62%;top:27%}
+.msg p{font-size:14px}
+.side b{font-size:15px}
+.rnd{font-size:20px}
+.moves{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bubble{max-width:150px;font-size:13px;bottom:66%}
+.card .mini{height:150px}
+}
+</style>
+</head>
+<body data-s="rusty">
+<div id="app"></div>
+<script>
+{
+const MOVES={
+  punch:{n:"Punch",dmg:12,beats:["grab"],d:"Beats Grab"},
+  kick:{n:"Kick",dmg:20,beats:["punch"],d:"Beats Punch"},
+  grab:{n:"Grab",dmg:16,beats:["block","kick"],d:"Beats Block, Kick"},
+  block:{n:"Block",dmg:0,beats:["punch","kick"],d:"Stops Punch, Kick"},
+  special:{n:"Special",dmg:32,beats:[],d:"Needs full power"}
+};
+const ORDER=["punch","kick","grab","block","special"];
+const ICON={
+  punch:`<rect x="4" y="9" width="20" height="14" rx="5" fill="currentColor"/><rect x="2" y="13" width="6" height="8" rx="3" fill="currentColor"/><path d="M10 9v7M15 9v7M20 9v7" stroke="#0006" stroke-width="1.6"/>`,
+  kick:`<path d="M9 2h8v13l8 3v7H6l1-5z" fill="currentColor"/><path d="M6 21h19" stroke="#0006" stroke-width="1.6"/>`,
+  grab:`<rect x="6" y="13" width="16" height="12" rx="4" fill="currentColor"/>${[7,11,15,19].map(x=>`<rect x="${x}" y="4" width="3.4" height="12" rx="1.7" fill="currentColor"/>`).join("")}<rect x="2" y="12" width="5" height="3.4" rx="1.7" fill="currentColor" transform="rotate(-30 4 13)"/>`,
+  block:`<path d="M14 2l10 4v8c0 6-5 10-10 12C9 24 4 20 4 14V6z" fill="currentColor"/><path d="M14 6v16" stroke="#0006" stroke-width="1.6"/>`,
+  special:`<path d="M14 1l3.6 8 8.4 1-6.3 5.8 1.7 8.5L14 20l-7.4 4.3 1.7-8.5L2 10l8.4-1z" fill="currentColor"/>`
+};
+const icon=m=>`<svg viewBox="0 0 28 28" aria-hidden="true">${ICON[m]}</svg>`;
+const BOSSES={
+  Pip:{hat:"#3fa7e0",tunic:"#c9a04a",hp:90,desc:"Nervous. Panics when he's hurt.",sp:.6,
+    L:{intro:"H-hi! I'm Pip. Please go easy on me.",tellBlock:["P-please don't hit me!","Ah! Not the face!"],filler:["I-I'm ready!","Okay… okay…","Here I go!"],hit:["Ow ow ow!","Hey!"],land:["I hit you! Sorry!","Ha! Got you!"],win:"I won? I WON!",lose:"You're too good for me."}},
+  Bramble:{hat:"#7bc96f",tunic:"#6b4a2a",hp:100,desc:"Patient. Fights to a rhythm.",sp:.5,
+    L:{intro:"Every fight has a rhythm. Can you hear mine?",filler:["Hm. Step {k}.","Step {k}. Breathe."],hit:["A fair hit."],land:["Patience."],win:"The rhythm wins.",lose:"You heard the rhythm. Well done."}},
+  "Old Tock":{hat:"#b07be0",tunic:"#6d7a86",hp:110,desc:"Clockwork. Copies your last move.",sp:.7,
+    L:{intro:"Tick, tock. Whatever you do, I do better.",copy:["Tick. I've seen your {m}."],filler:["Tock.","Tick, tick."],hit:["A cog slipped!"],land:["Right on time."],win:"Time's up for you.",lose:"The clock stops. You win."}},
+  Ember:{hat:"#ff7a2f",tunic:"#8c1c1c",hp:120,desc:"Aggressive. Loves to kick.",sp:.95,
+    L:{intro:"Five GNOT says you hit the floor first!",tellKick:["HYAAA!","Feel the burn!"],filler:["Come on!","Is that all?"],hit:["Just a spark!"],land:["BURN!"],win:"The gold is mine!",lose:"Fine. You're hotter than me."}}
+};
+const STAGES=[
+  {id:"rusty",n:"The Rusty Mug",boss:"Pip",rule:"Basic rules. Learn the moves.",short:"Basic rules",tip:"Pip panics and blocks when he's hurt, and he usually says so first.",xp:100},
+  {id:"mush",n:"Mushroom Inn",boss:"Bramble",rule:"Spores: power fills twice as fast, so Specials come often.",short:"Double power",tip:"Bramble fights to a four-step rhythm: Block, Grab, Punch, Kick. She tells you the step.",xp:150,pmult:2},
+  {id:"frost",n:"Frost Lodge",boss:"Old Tock",rule:"Icy floor: an attack that gets blocked slips and takes 6 damage.",short:"Icy floor",tip:"Old Tock copies your last move. Pick the move that beats your own last one.",xp:200,ice:true}
+];
+const GOLD={id:"gold",n:"The Gold Duel",boss:"Ember",rule:"Real-money duel: both fighters put in 5 GNOT. The winner takes 9.8 GNOT.",short:"5 GNOT stakes",tip:"Ember kicks a lot and shouts before she does. Grab beats Kick.",xp:250,money:true};
+const RANKS=[[0,"Barhand"],[100,"Brawler"],[250,"Champion"],[450,"Tavern Legend"]];
+const $=id=>document.getElementById(id);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const short=h=>h.slice(0,6)+"…"+h.slice(-4);
+const pick=a=>a[Math.random()*a.length|0];
+let prog={cleared:{},xp:0,hat:"red",all:false},S=null,screen="map",block=2208400,sayId=0;
+
+function load(d){if(d&&d.prog)prog={...prog,...d.prog};else{try{const v=JSON.parse(localStorage.getItem("tavernBrawl")||"null");if(v)prog={...prog,...v}}catch(e){}}}
+function save(){try{localStorage.setItem("tavernBrawl",JSON.stringify(prog))}catch(e){}}
+function rankOf(xp){let r=RANKS[0],nx=null;for(const k of RANKS){if(xp>=k[0])r=k;else{nx=k;break}}return {name:r[1],at:r[0],next:nx}}
+const unlocked=i=>prog.all||i===0||!!prog.cleared[STAGES[i-1].id];
+const goldOpen=()=>prog.all||!!prog.cleared.frost;
+const youHat=()=>prog.hat==="gold"&&goldOpen()?"#ffd25e":"#e2483d";
+
+function fallbackHash(s){let o="";for(let k=0;k<8;k++){let h=(0x811c9dc5^k)>>>0;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}o+=h.toString(16).padStart(8,"0")}return o}
+async function sha(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return fallbackHash(s)}}
+function randHex(n){const a=new Uint8Array(n);try{crypto.getRandomValues(a)}catch(e){a.forEach((_,i)=>a[i]=Math.random()*256|0)}return [...a].map(x=>x.toString(16).padStart(2,"0")).join("")}
+
+const POSE={idle:{fa:-25,ba:20,fl:0,bl:0,w:0},punch:{fa:-92,ba:25,fl:-12,bl:12,w:4},kick:{fa:-40,ba:40,fl:-88,bl:6,w:-10},block:{fa:-158,ba:-150,fl:0,bl:0,w:-3},grab:{fa:-80,ba:-72,fl:-18,bl:12,w:6},special:{fa:-95,ba:-98,fl:-22,bl:12,w:4,aura:1},hit:{fa:35,ba:45,fl:12,bl:-8,w:-12},ko:{fa:-170,ba:-160,fl:-20,bl:-10,w:-84,x:1}};
+function fighter(hat,tunic,pose="idle",flip=false){const p=POSE[pose]||POSE.idle;
+  return `<svg class="ftr" viewBox="0 0 120 160" aria-hidden="true"><g transform="${flip?"translate(120 0) scale(-1 1)":""}"><ellipse cx="60" cy="154" rx="34" ry="5" fill="#0006"/><g transform="rotate(${p.w} 60 152)">
+  ${p.aura?`<ellipse cx="62" cy="90" rx="52" ry="66" fill="var(--acc)" opacity=".35"/>`:""}
+  <g transform="rotate(${p.bl} 50 118)"><rect x="44" y="114" width="12" height="36" rx="5" fill="#4a2a1e"/><ellipse cx="53" cy="150" rx="10" ry="5" fill="#24130d"/></g>
+  <g transform="rotate(${p.ba} 46 88)"><rect x="40" y="86" width="12" height="32" rx="6" fill="${tunic}" style="filter:brightness(.75)"/><circle cx="46" cy="118" r="7" fill="#e7b896"/></g>
+  <rect x="37" y="78" width="48" height="46" rx="15" fill="${tunic}"/><path d="M37 92 Q61 82 85 92" stroke="#0003" stroke-width="3" fill="none"/><rect x="37" y="104" width="48" height="7" fill="#3a2414"/><rect x="56" y="103" width="10" height="9" rx="2" fill="#f2c14e"/>
+  <g transform="rotate(${p.fl} 68 118)"><rect x="62" y="114" width="12" height="36" rx="5" fill="#5a3424"/><ellipse cx="73" cy="150" rx="10" ry="5" fill="#24130d"/></g>
+  <circle cx="62" cy="60" r="17" fill="#f2c9a8"/><path d="M45 62 Q62 100 81 62 Q63 75 45 62" fill="#efe6dc"/><circle cx="75" cy="62" r="4.6" fill="#e08f74"/>
+  ${p.x?`<path d="M65 51l5 5M70 51l-5 5" stroke="#2a0f17" stroke-width="2"/>`:`<circle cx="68" cy="54" r="2.1" fill="#2a0f17"/><path d="M64 48l8 2" stroke="#2a0f17" stroke-width="2"/>`}
+  <path d="M41 50 L85 50 L50 2 Z" fill="${hat}"/><path d="M50 2 L85 50 L66 50Z" fill="#0000002e"/><rect x="39" y="45" width="48" height="8" rx="4" fill="${hat}"/>
+  <g transform="rotate(${p.fa} 72 88)"><rect x="66" y="86" width="12" height="32" rx="6" fill="${tunic}"/><circle cx="72" cy="119" r="8.5" fill="#f2c9a8"/></g>
+  </g></g></svg>`}
+
+function scene(id){const open=`<svg class="scene" viewBox="0 0 500 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">`;let g="";
+  if(id==="rusty"){g=`<rect width="500" height="300" fill="#3a1620"/>${[...Array(10)].map((_,i)=>`<rect x="${i*50}" y="0" width="47" height="300" fill="#43192a"/>`).join("")}<rect x="200" y="40" width="100" height="80" rx="6" fill="#1a2240"/><circle cx="262" cy="72" r="16" fill="#f6e9c0"/><rect x="200" y="78" width="100" height="5" fill="#5a2a1a"/><rect x="248" y="40" width="5" height="80" fill="#5a2a1a"/><rect x="20" y="105" width="150" height="9" fill="#6a351f"/><rect x="330" y="105" width="150" height="9" fill="#6a351f"/>${[30,68,106,340,378,416,454].map(x=>`<rect x="${x}" y="80" width="20" height="25" rx="3" fill="#b9763f"/><rect x="${x+20}" y="86" width="6" height="12" rx="3" fill="none" stroke="#b9763f" stroke-width="3"/>`).join("")}${[[60,170],[440,170]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="40" fill="#f2c14e" opacity=".14"/><rect x="${x-5}" y="${y-4}" width="10" height="24" fill="#f4ead8"/><ellipse cx="${x}" cy="${y-9}" rx="4" ry="7" fill="#f2c14e"/>`).join("")}<rect x="150" y="150" width="200" height="16" fill="#5a2a1a"/><rect x="160" y="166" width="10" height="80" fill="#4a2214"/><rect x="330" y="166" width="10" height="80" fill="#4a2214"/>`}
+  if(id==="mush"){g=`<defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1c1a"/><stop offset="1" stop-color="#163a2f"/></linearGradient></defs><rect width="500" height="300" fill="url(#mg)"/>${[[50,220,70,"#ff7ad9"],[140,200,40,"#c86bff"],[450,215,80,"#ff7ad9"],[360,195,38,"#c86bff"],[250,120,50,"#ff9ae4"]].map(([x,y,r,c])=>`<circle cx="${x}" cy="${y-r*.3}" r="${r*1.5}" fill="${c}" opacity=".13"/><rect x="${x-r*.18}" y="${y-r*.3}" width="${r*.36}" height="${r*1.6}" rx="${r*.1}" fill="#e9dcc8"/><path d="M${x-r} ${y-r*.2} Q${x} ${y-r*1.4} ${x+r} ${y-r*.2} Z" fill="${c}"/><circle cx="${x-r*.35}" cy="${y-r*.55}" r="${r*.12}" fill="#fff" opacity=".8"/><circle cx="${x+r*.3}" cy="${y-r*.7}" r="${r*.09}" fill="#fff" opacity=".8"/>`).join("")}${[...Array(18)].map((_,i)=>`<circle cx="${(i*97)%500}" cy="${(i*61)%240+10}" r="2.2" fill="#f6ff9e" opacity=".8"/>`).join("")}`}
+  if(id==="frost"){g=`<defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a2d"/><stop offset="1" stop-color="#23476b"/></linearGradient></defs><rect width="500" height="300" fill="url(#fg)"/><path d="M0 190 L90 90 L160 160 L250 60 L340 150 L420 80 L500 160 L500 300 L0 300Z" fill="#8fb5cc"/><path d="M90 90 L115 118 L70 115Z M250 60 L280 98 L225 94Z M420 80 L445 108 L400 106Z" fill="#f2fbff"/><path d="M0 240 L120 200 L260 235 L380 195 L500 230 L500 300 L0 300Z" fill="#c9e6f5" opacity=".55"/>${[...Array(30)].map((_,i)=>`<circle cx="${(i*83)%500}" cy="${(i*47)%290}" r="${1.5+(i%3)}" fill="#fff" opacity=".85"/>`).join("")}`}
+  if(id==="gold"){g=`<rect width="500" height="300" fill="#2f1c48"/>${[30,130,330,430].map(x=>`<rect x="${x}" y="0" width="40" height="300" fill="#3d2560"/><rect x="${x-6}" y="0" width="52" height="16" fill="#d9a83f"/><rect x="${x+16}" y="16" width="8" height="284" fill="#d9a83f" opacity=".35"/>`).join("")}<path d="M215 40 L230 65 L250 38 L270 65 L285 40 L280 85 L220 85Z" fill="#ffd25e"/><rect x="220" y="85" width="60" height="8" fill="#d9a83f"/>${[180,320].map(x=>`<path d="M${x-22} 0 L${x+22} 0 L${x+22} 90 L${x} 75 L${x-22} 90Z" fill="#9e2a3a"/>`).join("")}${[...Array(12)].map((_,i)=>`<circle cx="${40+i*38}" cy="${200+(i%3)*12}" r="6" fill="#ffd25e" opacity=".5"/>`).join("")}`}
+  return open+g+"</svg>"}
+const spark=`<svg viewBox="0 0 100 100"><path d="M50 0 L60 35 L100 30 L68 55 L90 95 L50 70 L10 95 L32 55 L0 30 L40 35Z" fill="#fff"/><path d="M50 18 L56 40 L80 38 L62 54 L74 78 L50 64 L26 78 L38 54 L20 38 L44 40Z" fill="var(--acc)"/></svg>`;
+
+function log(kind,fn,text){if(!$("log"))return;const li=document.createElement("li");li.className=kind;block+=1+(Math.random()*3|0);
+  const b=document.createElement("span");b.className="blk";b.textContent=kind==="local"?"device":"#"+block;
+  const c=document.createElement("code");c.textContent=fn;li.append(b,c," "+text);$("log").append(li)}
+
+/* ---------- rules ---------- */
+function resolve(a,b,cfg){const r={d:[0,0],p:[0,0],text:"",win:-1};const N=[S.p[0].n,S.p[1].n],M=[MOVES[a].n,MOVES[b].n];
+  const own=i=>i===0?"Your":N[i]+"'s",subj=i=>i===0?"You":N[i],takes=i=>i===0?"take":"takes";
+  if(a===b){if(a==="punch"){r.d=[8,8];r.text="Fists collide! Both take 8."}else if(a==="kick"){r.d=[14,14];r.text="Double kick! Both take 14."}else if(a==="special"){r.d=[25,25];r.text="Specials clash! Both take 25."}else if(a==="block"){r.p=[10,10];r.text="Both block. Nothing happens, both gain power."}else r.text="Both grab and tumble. No damage.";if(a!=="block"&&a!=="grab")r.p=[10,10];return r}
+  let w=-1;
+  if(a==="special")w=0;else if(b==="special")w=1;else if(MOVES[a].beats.includes(b))w=0;else if(MOVES[b].beats.includes(a))w=1;
+  const l=1-w,wm=w===0?a:b,lm=w===0?b:a;r.win=w;
+  if(wm==="special"){const dmg=lm==="block"?14:32;r.d[l]=dmg;r.text=lm==="block"?`${own(w)} Special smashes through the block! ${subj(l)} ${takes(l)} ${dmg}.`:`${own(w)} Special lands! ${subj(l)} ${takes(l)} ${dmg}.`;r.p[l]=15;return r}
+  if(wm==="block"){r.p[w]=30;r.d[l]=cfg.ice?6:0;r.text=`${subj(w)} ${w===0?"block":"blocks"} the ${MOVES[lm].n.toLowerCase()}!${cfg.ice?` ${subj(l)} ${l===0?"slip":"slips"} on the ice and ${takes(l)} 6.`:""} +30 power.`;return r}
+  r.d[l]=MOVES[wm].dmg;r.p[w]=15;r.p[l]=10;r.text=`${own(w)} ${MOVES[wm].n.toLowerCase()} beats the ${MOVES[lm].n.toLowerCase()}! ${subj(l)} ${takes(l)} ${MOVES[wm].dmg}.`;return r}
+
+function bossChoose(){const B=S.p[1].bot,name=S.p[1].n,full=S.p[1].pow>=100,hist=S.hist;
+  if(full&&Math.random()<B.sp)return {m:"special",tell:"filler"};
+  const w=o=>{let t=0;for(const k in o)t+=o[k];let r=Math.random()*t;for(const k in o){r-=o[k];if(r<0)return k}return "punch"};
+  if(name==="Pip"){if(S.p[1].hp<45&&Math.random()<.6)return {m:"block",tell:Math.random()<.75?"tellBlock":"filler"};const m=w({punch:3,kick:2.5,grab:2,block:1.5});return {m,tell:m==="block"&&Math.random()<.6?"tellBlock":"filler"}}
+  if(name==="Bramble"){const R=["block","grab","punch","kick"],k=(S.round-1)%4;return {m:Math.random()<.7?R[k]:w({punch:1,kick:1,grab:1,block:1}),tell:"filler",k:k+1}}
+  if(name==="Old Tock"){const last=hist[hist.length-1];if(last&&last!=="special"&&Math.random()<.6)return {m:last,tell:"copy",last};return {m:w({punch:1,kick:1,grab:1,block:1}),tell:"filler"}}
+  const m=w({kick:4.5,punch:2.5,grab:2,block:1});return {m,tell:m==="kick"&&Math.random()<.6?"tellKick":"filler"}}
+
+/* ---------- flow ---------- */
+function openStage(cfg){const B=BOSSES[cfg.boss];
+  S={cfg,p:[{n:"You",hat:youHat(),tunic:"#3b6fb6",hp:100,max:100,pow:0},{n:cfg.boss,hat:B.hat,tunic:B.tunic,hp:B.hp,max:B.hp,pow:0,bot:B}],
+    phase:"intro",round:0,hist:[],pose:["idle","idle"],show:null,res:null,anim:"",say:null,boss:null,reward:null};
+  screen="game";document.body.dataset.s=cfg.id;render();
+  log("ok","OpenArena",`${cfg.n}: You (100 HP) vs ${cfg.boss} (${B.hp} HP). ${cfg.money?"Duel stake 5 GNOT each, held by the realm.":"Free practice stage."}`);
+  if(cfg.money){log("ok","Stake","You lock 5 GNOT. Pot 5 GNOT.");log("ok","Stake","Ember locks 5 GNOT. Pot 10 GNOT.")}}
+
+function say(text){const id=++sayId;S.say={t:text,id};setTimeout(()=>{if(S&&S.say&&S.say.id===id){S.say=null;render()}},2600)}
+
+async function newExchange(){const G=S;S.phase="ready";S.round++;S.show=null;S.res=null;S.anim="";S.pose=["idle","idle"];
+  const c=bossChoose(),bs={m:c.m,salt:randHex(12)};bs.commit=await sha(bs.m+"|"+bs.salt);if(S!==G)return;S.boss=bs;
+  const L=S.p[1].bot.L,lines=L[c.tell]||L.filler;
+  say(pick(lines).replace("{k}",c.k||"").replace("{m}",c.last?MOVES[c.last].n.toLowerCase():""));
+  log("ok",S.cfg.money?"Seal":"HouseSeal",S.cfg.money?`Ember seals a move: ${short(S.boss.commit)}`:`House seals ${S.p[1].n}'s move: ${short(S.boss.commit)}. It can't change now.`);
+  S.phase="pick";render()}
+
+async function play(m){if(S.phase!=="pick")return;const G=S;S.phase="clash";S.hist.push(m);
+  if(S.cfg.money){const salt=randHex(12),h=await sha(m+"|"+salt);if(S!==G)return;log("ok","Seal",`You seal a move: ${short(h)}`);S.show="sealed";render();await wait(500);if(S!==G)return;log("ok","Reveal",`You open your seal: ${MOVES[m].n} ✓`)}
+  else log("ok","Move",`You send: ${MOVES[m].n} (one transaction)`);
+  const ok=(await sha(S.boss.m+"|"+S.boss.salt))===S.boss.commit;if(S!==G)return;
+  log("ok",S.cfg.money?"Reveal":"OpenSeal",`${S.p[1].n}'s seal opens: ${MOVES[S.boss.m].n} ${ok?"✓ matches":"✗"} ${short(S.boss.commit)}`);
+  const a=m,b=S.boss.m;S.show=[a,b];S.pose=[a,b];
+  const r=resolve(a,b,S.cfg);S.res=r;
+  S.anim=[a!=="block"?"lunge0":"",b!=="block"?"lunge1":""];if(a==="block"&&b==="block")S.anim=["",""];
+  render();await wait(560);if(S!==G)return;
+  const pm=S.cfg.pmult||1;
+  if(a==="special")S.p[0].pow=0;if(b==="special")S.p[1].pow=0;
+  [0,1].forEach(i=>{S.p[i].hp=Math.max(0,S.p[i].hp-r.d[i]);S.p[i].pow=Math.min(100,S.p[i].pow+r.p[i]*pm);if(r.d[i]>0)S.pose[i]="hit"});
+  S.anim=[r.d[0]>0?"shake":"",r.d[1]>0?"shake":""];S.spark=r.d[0]>0&&r.d[1]>0?2:r.d[1]>0?1:r.d[0]>0?0:-1;
+  log("ok","Resolve",`${r.text} HP: You ${S.p[0].hp}, ${S.p[1].n} ${S.p[1].hp}.`);
+  if(r.d[1]>0&&r.d[0]===0)say(pick(S.p[1].bot.L.hit));else if(r.d[0]>0&&r.d[1]===0)say(pick(S.p[1].bot.L.land));
+  render();await wait(1250);if(S!==G)return;S.spark=-1;
+  const ko0=S.p[0].hp<=0,ko1=S.p[1].hp<=0;
+  if(ko0||ko1){S.pose=[ko0?"ko":"idle",ko1?"ko":"idle"];S.anim=["",""];
+    if(ko1&&!ko0){S.phase="won";finishWin()}else{S.phase="lost";S.say={t:S.p[1].bot.L.win,id:++sayId};log("bad","KO",ko1?"Double knockout! The house rules it a loss. Try again.":`${S.p[1].n} wins by knockout.`);if(S.cfg.money&&!ko1)log("ok","Payout","Ember takes the pot: 9.8 GNOT. Tavern fee 0.2 GNOT.")}
+    render();return}
+  newExchange()}
+
+function finishWin(){const c=S.cfg,before=rankOf(prog.xp).name,first=!prog.cleared[c.id],xp=first?c.xp:Math.round(c.xp/4);prog.cleared[c.id]=true;prog.xp+=xp;save();
+  S.reward={xp,rankUp:rankOf(prog.xp).name!==before?rankOf(prog.xp).name:null,unlock:c.id==="rusty"?"Mushroom Inn":c.id==="mush"?"Frost Lodge":c.id==="frost"?"the golden hat and the Gold Duel":null};
+  S.say={t:S.p[1].bot.L.lose,id:++sayId};
+  log("ok","KO",`You knock out ${S.p[1].n}!`);
+  if(c.money)log("ok","Payout","You take the pot: 9.8 GNOT. Tavern fee 0.2 GNOT to the realm owner.");
+  log("ok","SaveProgress",`Profile updated: ${rankOf(prog.xp).name}, ${prog.xp} XP${S.reward.unlock?", unlocked "+S.reward.unlock:""}.`)}
+
+/* ---------- views ---------- */
+function hudSide(p,i){const pct=Math.round(p.hp/p.max*100),pw=Math.round(p.pow);
+  return `<div class="side ${i?"r":"l"}"><b>${p.n}</b><div class="hp"><i style="width:${pct}%"></i></div><div class="pw ${pw>=100?"full":""}"><i style="width:${pw}%"></i></div><small>${p.hp} HP · power ${pw>=100?"FULL":pw+"%"}</small></div>`}
+
+function arenaHTML(){const c=S.cfg,[a,b]=S.p;let h=scene(c.id)+`<div class="floor"></div>`;
+  h+=`<div class="hud">${hudSide(a,0)}<div class="rnd">${S.round?"Round "+S.round:"Ready"}<small>${c.short}</small></div>${hudSide(b,1)}</div>`;
+  h+=`<div class="fw f0 ${S.anim[0]||""}">${fighter(a.hat,a.tunic,S.pose[0])}</div><div class="fw f1 ${S.anim[1]||""}">${fighter(b.hat,b.tunic,S.pose[1],true)}</div>`;
+  if(S.phase==="pick")h+=`<div class="card-mv m1 sealed">Move sealed</div>`;
+  if(S.show==="sealed")h+=`<div class="card-mv m0 sealed">Move sealed</div><div class="card-mv m1 sealed">Move sealed</div>`;
+  else if(Array.isArray(S.show))h+=`<div class="card-mv m0">${MOVES[S.show[0]].n}</div><div class="card-mv m1">${MOVES[S.show[1]].n}</div>`;
+  if(S.spark===1||S.spark===2)h+=`<div class="spark k1">${spark}</div>`;
+  if(S.spark===0||S.spark===2)h+=`<div class="spark k0">${spark}</div>`;
+  if(S.res&&S.phase!=="won"&&S.phase!=="lost")h+=`<div class="msg"><div class="big">${S.res.win===0?"Hit!":S.res.win===1?"Ouch!":"Clash!"}</div><p>${S.res.text}</p></div>`;
+  if(S.say)h+=`<div class="bubble b1">${S.say.t}</div>`;
+  h+=overlayHTML();return h}
+
+function overlayHTML(){const c=S.cfg,b=S.p[1];
+  if(S.phase==="intro")return `<div class="ov"><div class="vs"><div>${fighter(S.p[0].hat,S.p[0].tunic)}You</div><span class="vsx">VS</span><div>${fighter(b.hat,b.tunic,"idle",true)}${b.n}</div></div><h2>${c.money?"":"Stage "+(STAGES.indexOf(c)+1)+" · "}${c.n}</h2><p class="rule">${c.rule}</p><p class="quote">“${b.bot.L.intro}”</p><button class="btn main" data-act="start">Fight!</button></div>`;
+  if(S.phase==="won"){const r=S.reward,i=STAGES.indexOf(c),nx=i>=0&&i<STAGES.length-1?STAGES[i+1]:null;
+    return `<div class="ov"><span class="ko">K.O.!</span><h2>${c.money?"You take the pot!":"Stage cleared!"}</h2>${c.money?`<p class="rule">+9.8 GNOT</p>`:""}<p>+${r.xp} XP${r.rankUp?` · New rank: <b>${r.rankUp}</b>`:""}</p>${r.unlock?`<p class="rule">Unlocked: ${r.unlock}</p>`:""}<p class="quote">${b.n}: “${b.bot.L.lose}”</p><div class="row">${nx?`<button class="btn main" data-act="play" data-id="${nx.id}">Next stage</button>`:""}${c.id==="frost"?`<button class="btn main" data-act="play" data-id="gold">Gold Duel</button>`:""}<button class="btn" data-act="map">Back to map</button></div></div>`}
+  if(S.phase==="lost")return `<div class="ov"><span class="ko">K.O.</span><h2>You hit the floor</h2><p class="quote">${b.n}: “${b.bot.L.win}”</p><p>Tip: ${c.tip}</p><div class="row"><button class="btn main" data-act="play" data-id="${c.id}">Rematch</button><button class="btn" data-act="map">Back to map</button></div></div>`;
+  return ""}
+
+function controlsHTML(){const c=S.cfg,full=S.p[0].pow>=100;
+  const chart=`<div class="chart">${ORDER.map(m=>`<span><b>${MOVES[m].n}</b>: ${MOVES[m].d}${MOVES[m].dmg?` · ${MOVES[m].dmg} dmg`:""}</span>`).join("")}<span><b>Block</b> also gives +30 power</span></div>`;
+  if(S.phase==="intro"||S.phase==="won"||S.phase==="lost")return `<p class="note">${c.rule}</p>${chart}<p class="tip"><b>Boss tip:</b> ${c.tip}</p>`;
+  const can=S.phase==="pick";
+  return `<p class="seal">${can?`${S.p[1].n} has <b>sealed a move</b> (<span class="hash">${short(S.boss.commit)}</span>). Pick yours. The seal proves the boss can't switch after seeing it.`:"Moves are being revealed…"}</p>
+  <div class="moves">${ORDER.map(m=>`<button class="mvb ${m==="special"?"sp":""}" data-act="move" data-m="${m}" ${can&&(m!=="special"||full)?"":"disabled"}>${icon(m)}<span>${MOVES[m].n}</span><small>${m==="special"?(full?"Ready!":"Power "+Math.round(S.p[0].pow)+"%"):MOVES[m].d}</small></button>`).join("")}</div>
+  ${chart}<p class="tip"><b>Boss tip:</b> ${c.tip}</p>`}
+
+function renderGame(){const c=S.cfg;
+  if(!$("arena")){$("app").innerHTML=`<div class="wrap"><div class="gbar"><button class="btn" data-act="map">← Map</button><h2 id="gt"></h2><span class="chip" id="gr"></span></div><div class="grid"><section><div class="arena" id="arena"></div><div class="controls" id="controls"></div></section><aside class="chain"><h2>Realm log</h2><p>What the Gno.land realm would record. Every seal is opened and checked in public.</p><ol id="log"></ol></aside></div></div>`}
+  $("gt").textContent=c.n;$("gr").textContent=c.short;
+  $("arena").innerHTML=arenaHTML();$("controls").innerHTML=controlsHTML()}
+
+function renderMap(){document.body.dataset.s="rusty";const r=rankOf(prog.xp),pct=r.next?Math.round((prog.xp-r.at)/(r.next[0]-r.at)*100):100;
+  const card=(c,i)=>{const open=c.money?goldOpen():unlocked(i),done=!!prog.cleared[c.id],B=BOSSES[c.boss];
+    return `<article class="card ${open?"":"locked"}" data-s="${c.id}"><div class="mini">${scene(c.id)}${fighter(B.hat,B.tunic,"idle",true)}</div><div class="body"><span class="tag">${c.money?"Real-money duel":"Stage "+(i+1)} ${done?'<span class="chip ok">Cleared</span>':open?"":'<span class="chip">Locked</span>'}</span><h3>${c.n}</h3><p class="who">Boss: ${c.boss}, ${B.hp} HP. ${B.desc}</p><p class="rule">${c.rule}</p>
+    <button class="btn ${open?"main":""}" data-act="play" data-id="${c.id}" ${open?"":"disabled"}>${!open?(c.money?"Beat Frost Lodge to unlock":"Beat the last stage to unlock"):done?"Fight again":"Fight"}</button></div></article>`};
+  $("app").innerHTML=`<div class="wrap"><header class="maphead"><div><h1>Tavern Brawl</h1><p>A fighting game of mind games. Each round you and your opponent secretly pick a move at the same time, then both are revealed. Read your opponent, land the hit, knock them out.</p></div>
+  <div class="rank"><b>${r.name}</b><div class="bar"><i style="width:${pct}%"></i></div><span>${prog.xp} XP${r.next?` · ${r.next[0]-prog.xp} to ${r.next[1]}`:" · top rank"}</span></div></header>
+  <div class="path">${STAGES.map(card).join("")}${card(GOLD,3)}</div>
+  <div class="sec"><h2>Why it lives on Gno.land</h2><div class="why">
+   <p><b>Sealed moves</b>Each move is locked as a hash before the other side picks. Nobody can switch after seeing yours, not even the house.</p>
+   <p><b>One transaction per move</b>Against bosses the house seals first, so you just send your move. In duels both players seal, then both reveal.</p>
+   <p><b>The realm holds the money</b>Duel stakes sit in the realm and go straight to the winner, minus a 2% tavern fee.</p>
+   <p><b>Fights you can check</b>The fight rules are plain Gno code anyone can read, and every round is on-chain, so any fight can be replayed and checked.</p></div></div>
+  <div class="sec"><h2>Unlocks</h2><div class="skins"><button class="btn ${prog.hat!=="gold"?"on":""}" data-act="hat" data-id="red">Red hat</button><button class="btn ${prog.hat==="gold"&&goldOpen()?"on":""}" data-act="hat" data-id="gold" ${goldOpen()?"":"disabled"}>Golden hat${goldOpen()?"":" · beat Frost Lodge"}</button></div></div>
+  <p class="fine">Demo: opponents are bots and no real transactions are sent. Progress is kept in this browser; in the live version it's saved to your Gno.land profile. <button class="btn ghost" data-act="all">Unlock all stages</button><button class="btn ghost" data-act="reset">Reset progress</button></p></div>`}
+
+function render(){if(screen==="map")renderMap();else renderGame()}
+
+document.addEventListener("click",e=>{const b=e.target.closest("button[data-act]");if(!b||b.disabled)return;const a=b.dataset.act;
+  if(a==="play"){const c=b.dataset.id==="gold"?GOLD:STAGES.find(s=>s.id===b.dataset.id);$("app").innerHTML="";return openStage(c)}
+  if(a==="map"){S=null;screen="map";return render()}
+  if(a==="all"){prog.all=true;save();return render()}
+  if(a==="reset"){prog={cleared:{},xp:0,hat:"red",all:false};save();return render()}
+  if(a==="hat"){prog.hat=b.dataset.id;save();return render()}
+  if(!S)return;
+  if(a==="start"&&S.phase==="intro")return newExchange();
+  if(a==="move")return play(b.dataset.m)});
+
+function start(d){load(d);render()}
+window.claude?.hot?.snapshot?.(()=>({prog}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

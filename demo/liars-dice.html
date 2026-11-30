@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tavern Crawl Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a fighting-game style crawl through gnome taverns, rowdy and warm
+   IDEA an arcade campaign map of taverns, each stage a round table with its own boss and house rule
+   PICTURE the live table drawn over each tavern's own scene; on the map, a painted card per tavern
+   COLOUR each tavern owns a palette: wine and wood, glowing mushroom forest, frost blue, royal purple and gold
+   TYPE Pirata One for tavern signs and big numbers + Barlow for text, JetBrains Mono only for hashes
+   LAYOUT laptop: table and controls left, realm log right; phone: bar, table, controls, log; map cards wrap */
+:root{color-scheme:dark;--ink:#f6e9dc;--mute:#d2bcb0;--ivory:#f4ead8;--line:#ffffff22;--bad:#ff8a7a;--teal:#45d4c4}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+[data-s=rusty]{--bg:#2a0f17;--panel:#3a1620;--felt1:#8a2c3b;--felt2:#6b1d2a;--rim:#8a4b2a;--acc:#f2c14e}
+[data-s=mush]{--bg:#0d2420;--panel:#143430;--felt1:#3f7a4c;--felt2:#285334;--rim:#6b4a2a;--acc:#ff7ad9}
+[data-s=frost]{--bg:#0e1f33;--panel:#16304a;--felt1:#4a77a3;--felt2:#2f5579;--rim:#c9a27a;--acc:#9fe6ff}
+[data-s=gold]{--bg:#221236;--panel:#2f1c48;--felt1:#9e2a3a;--felt2:#701a2a;--rim:#d9a83f;--acc:#ffd25e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip;transition:background .4s}
+h1,h2,h3{font-family:"Pirata One",Georgia,serif;font-weight:400;line-height:1.05;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(36px,5vw,52px)}
+h2{font-size:30px}
+h3{font-size:26px}
+p{margin:0}
+code,.hash{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
+button{font:600 16px Barlow,sans-serif;color:var(--ink)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:2px solid var(--line);background:#ffffff12;cursor:pointer}
+.btn.main{background:var(--acc);color:#1a0a10;border-color:var(--acc)}
+.btn.liar{background:#c8323e;border-color:#c8323e}
+.btn.ghost{background:transparent;border-style:dashed;color:var(--mute)}
+.btn.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 25%,transparent)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.wrap{padding:20px max(4vw,16px) 36px;max-width:1300px;margin-inline:auto}
+/* map */
+.maphead{display:flex;flex-wrap:wrap;gap:16px 32px;justify-content:space-between;align-items:end;margin-bottom:22px}
+.maphead p{color:var(--mute);max-width:56ch;margin-top:6px}
+.rank{min-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.rank b{font-family:"Pirata One",serif;font-size:26px;font-weight:400;color:var(--acc)}
+.bar{height:10px;border-radius:9px;background:#ffffff1a;margin:6px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:9px}
+.rank span{color:var(--mute);font-size:14px}
+.path{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+.card{background:var(--panel);border-radius:18px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
+.card .mini{position:relative;height:170px;background:var(--bg)}
+.card .mini svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.card .mini .boss{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:78px;height:94px}
+.card .body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card .tag{color:var(--acc);font-weight:700;font-size:14px}
+.card .who{color:var(--mute);font-size:15px}
+.card .rule{font-weight:600}
+.card .btn{margin-top:auto;align-self:start}
+.card.locked .mini{filter:grayscale(.85) brightness(.55)}
+.card.locked{opacity:.8}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:#ffffff18;white-space:nowrap}
+.chip.ok{background:var(--acc);color:#1a0a10}
+.soon{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));margin-top:12px}
+.soon div{border:2px dashed var(--line);border-radius:14px;padding:12px 14px;color:var(--mute)}
+.soon b{color:var(--ink);display:block}
+.sec{margin-top:30px}
+.skins{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;align-items:center}
+.skins button{display:flex;gap:10px;align-items:center;padding:8px 14px}
+.fine{color:var(--mute);font-size:14px;margin-top:26px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+/* game */
+.gbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px}
+.gbar h2{font-size:clamp(28px,4vw,40px)}
+.gbar .chip{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--ink)}
+.grid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){.grid{grid-template-columns:minmax(0,1fr) 330px;align-items:start}}
+.table{position:relative;aspect-ratio:5/4;max-height:620px;width:100%;border-radius:20px;overflow:hidden;background:var(--panel)}
+.table svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.felt{position:absolute;inset:20% 18% 16%;border-radius:50%;background:radial-gradient(ellipse at 45% 35%,var(--felt1),var(--felt2) 70%);box-shadow:0 0 0 12px var(--rim),0 0 0 15px #00000040,0 20px 0 12px #00000066}
+.center{position:absolute;inset:27% 25% 22%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
+.center .who{color:#fff;opacity:.85;font-weight:600}
+.center .big{display:flex;align-items:center;gap:12px;font-family:"Pirata One",serif;font-size:clamp(38px,7vw,62px);line-height:1}
+.center .msg{font-weight:600;max-width:28ch;text-wrap:balance}
+.seat{position:absolute;width:150px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:14px;background:#0b0508cc;border:2px solid transparent;text-align:center}
+.seat.turn{border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 30%,transparent)}
+.seat.out{opacity:.45}
+.seat svg{width:40px;height:48px}
+.seat b{font-size:16px;line-height:1}
+.seat .stake{font-size:13px;color:var(--mute);white-space:nowrap}
+.s0{left:50%;bottom:2%;transform:translateX(-50%);width:210px}
+.s1{left:2%;top:46%;transform:translateY(-50%)}
+.s2{left:50%;top:2%;transform:translateX(-50%)}
+.s3{right:2%;top:46%;transform:translateY(-50%)}
+.bubble{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:max-content;max-width:180px;background:#fff;color:#1a0a10;font-weight:600;font-size:14px;line-height:1.3;padding:7px 10px;border-radius:12px;z-index:3}
+.s2 .bubble{bottom:auto;top:calc(100% + 8px)}
+.s1 .bubble{left:0;transform:none}
+.s3 .bubble{left:auto;right:0;transform:none}
+.cup{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.hash{color:var(--teal)}
+.die{--s:22px;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.2);background:var(--ivory);display:inline-grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:calc(var(--s)*.14);box-shadow:inset 0 -3px 0 #d6c6ad;flex:none}
+.die i{display:block;border-radius:50%;margin:12%}
+.die i.p{background:#2a0f17}
+.die.gold{background:linear-gradient(145deg,#ffe08a,#d9a83f);box-shadow:inset 0 -3px 0 #a87b1e}
+.die.back{background:#120609;box-shadow:inset 0 0 0 2px #ffffff40;display:grid;place-items:center;color:var(--mute);font-weight:700;font-size:calc(var(--s)*.5);padding:0}
+.die.frz{outline:2px solid #9fe6ff;outline-offset:1px}
+.die.peek{outline:2px dashed #ff7ad9;outline-offset:1px}
+.die.hit{outline:3px solid var(--acc);outline-offset:1px}
+.roll{animation:roll .45s ease-out both}
+@keyframes roll{from{transform:rotate(-120deg) scale(.4);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.roll{animation:none}body{transition:none}}
+.ov{position:absolute;inset:0;z-index:5;background:#05020399;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px}
+.vs{display:flex;align-items:center;gap:clamp(12px,4vw,40px)}
+.vs div{display:flex;flex-direction:column;align-items:center;font-weight:700}
+.vs svg{width:clamp(56px,10vw,96px);height:auto}
+.vsx{font-family:"Pirata One",serif;font-size:clamp(44px,8vw,80px);color:var(--acc);line-height:1}
+.ov h2{font-size:clamp(28px,4.5vw,44px)}
+.ov .ko{font-size:clamp(44px,8vw,76px);color:var(--acc)}
+.ov .rule{background:color-mix(in srgb,var(--acc) 22%,#000);padding:6px 12px;border-radius:10px;font-weight:600;max-width:44ch}
+.ov .quote{font-style:italic;color:#fff;max-width:40ch}
+.ov .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.controls{margin-top:14px;padding:16px;border-radius:16px;background:var(--panel);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center}
+.controls .note{flex-basis:100%;color:var(--mute)}
+.hint{flex-basis:100%;padding:10px 12px;border-radius:12px;background:#00000033;font-size:15px}
+.hint b{color:var(--acc)}
+.step{display:flex;align-items:center;gap:6px}
+.step output{font-family:"Pirata One",serif;font-size:34px;min-width:1.6em;text-align:center}
+.faces{display:flex;gap:4px;flex-wrap:wrap}
+.faces button{padding:6px;border-radius:10px;background:transparent;border:2px solid transparent;min-height:44px;min-width:44px;cursor:pointer}
+.faces button[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.faces button:disabled{opacity:.25;cursor:not-allowed}
+.drinks{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%;border-top:1px solid var(--line);padding-top:12px}
+.chain{background:#00000040;border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;max-height:760px}
+.chain p{margin:4px 0 10px;color:var(--mute);font-size:14px}
+.chain ol{list-style:none;margin:0;padding:0;overflow-y:auto;display:flex;flex-direction:column-reverse;gap:6px;min-height:200px}
+.chain li{font-size:14px;line-height:1.4;padding:7px 9px;border-radius:8px;background:#ffffff0a;border-left:3px solid var(--teal)}
+.chain li .blk{color:var(--mute);font-size:12px;margin-right:6px;font-family:"JetBrains Mono",monospace}
+.chain li code{color:var(--teal);font-weight:600;font-size:13px}
+.chain li.bad{border-left-color:var(--bad)}
+.chain li.bad code{color:var(--bad)}
+.chain li.local{border-left-color:var(--acc)}
+.chain li.local code{color:var(--acc)}
+@media(max-width:600px){
+.table{aspect-ratio:1/1.2}
+.felt{inset:22% 12% 20%}
+.center{inset:30% 16% 26%}
+.seat{width:106px;padding:6px}
+.s0{width:180px}
+.seat svg{width:30px;height:36px}
+.seat .hash{display:none}
+.center .msg{font-size:14px}
+.bubble{max-width:140px;font-size:13px}
+.card .mini{height:140px}
+}
+</style>
+</head>
+<body data-s="rusty">
+<div id="app"></div>
+<script>
+{
+const FN=["","ones","twos","threes","fours","fives","sixes"];
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+const PERS={
+  Pip:{h:"#3fa7e0",desc:"Nervous. Bluffs a lot. Listen to how he talks.",bluff:.55,call:1.3,copy:0,agg:0,
+    L:{intro:["H-hi! I'm Pip. I never lie. Mostly."],bid:["{q} {f}. Easy!","{q} {f}, for sure!"],bluff:["{q}… f-f-{f}. D-definitely.","Um… {q} {f}? Yes. {q} {f}."],call:["L-liar! I think…"],win:["Ha! I did it!"],lose:["Oh no, my dice…"],defeat:["You read me like a book."],victory:["I won? I WON!"]}},
+  Bramble:{h:"#7bc96f",desc:"Careful and patient. Calls bluffs fast.",bluff:.06,call:.45,copy:0,agg:0,
+    L:{intro:["Sit. Roll. Speak carefully."],bid:["{q} {f}.","{q} {f}. Your move."],bluff:["{q} {f}."],call:["I don't believe you, friend."],win:["As expected."],lose:["Hm. Well played."],defeat:["The mushrooms will remember you."],victory:["Patience wins."]}},
+  "Old Tock":{h:"#b07be0",desc:"A clockwork gnome. Copies your moves.",bluff:.12,call:.55,copy:.7,agg:0,
+    L:{intro:["Tick, tock. Whatever you do, I do better."],bid:["{q} {f}. Tick."],copy:["You like {f}? So do I. {q} {f}!"],bluff:["{q} {f}. Tock."],call:["Tock! Liar!"],win:["Time's up for you."],lose:["A cog slipped."],defeat:["The clock stops. You win."],victory:["Right on time."]}},
+  Ember:{h:"#ff7a2f",desc:"Bets big and never backs down.",bluff:.3,call:1.3,copy:0,agg:.5,
+    L:{intro:["Bet big or go home!"],bid:["{q} {f}! Raise me!"],bluff:["{q} {f}! Scared yet?"],call:["LIAR! Burn it!"],win:["Hot hand!"],lose:["Just a spark. I'm still burning."],defeat:["Fine. You're hotter than me."],victory:["The gold is mine!"]}}
+};
+const STAGES=[
+  {id:"rusty",n:"The Rusty Mug",boss:"Pip",opp:["Pip"],rule:"Basic rules. One opponent. Learn to spot a bluff.",short:"Basic rules",wild:false,frozen:false,xp:100},
+  {id:"mush",n:"Mushroom Inn",boss:"Bramble",opp:["Bramble"],rule:"1s are wild: they count as any face. Nobody can bid on 1s.",short:"1s are wild",wild:true,frozen:false,xp:150},
+  {id:"frost",n:"Frost Lodge",boss:"Old Tock",opp:["Old Tock","Pip"],rule:"Frozen die: everyone's first die is face up for all to see. Two opponents.",short:"Frozen die",wild:false,frozen:true,xp:200}
+];
+const GOLD={id:"gold",n:"The Gold Table",boss:"Ember",opp:["Bramble","Ember","Old Tock"],rule:"Real-money table: 4 players put in 10 GNOT each, and 1s are wild. The winner takes 39.2 GNOT.",short:"10 GNOT stakes · 1s wild",wild:true,frozen:false,xp:250,money:true};
+const SOON=[["Stage 4 · The Forge","Spot on: call the exact count to win a die back"],["Stage 5 · Ghost Cellar","A ghost die in the middle counts for everyone"],["Stage 6 · The Gno Hall","The Gnome King. Every rule at once"]];
+const RANKS=[[0,"Barhand"],[100,"Regular"],[250,"Card Shark"],[450,"Tavern Legend"]];
+const SEATS={2:["s0","s2"],3:["s0","s1","s3"],4:["s0","s1","s2","s3"]};
+const $=id=>document.getElementById(id);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const short=h=>h.slice(0,6)+"…"+h.slice(-4);
+const pick=a=>a[Math.random()*a.length|0];
+let prog={cleared:{},xp:0,skin:"ivory",all:false},S=null,screen="map",block=1204310,sayId=0;
+
+function load(d){if(d&&d.prog)prog={...prog,...d.prog};else{try{const v=JSON.parse(localStorage.getItem("tavernCrawl")||"null");if(v)prog={...prog,...v}}catch(e){}}}
+function save(){try{localStorage.setItem("tavernCrawl",JSON.stringify(prog))}catch(e){}}
+function rankOf(xp){let r=RANKS[0],nx=null;for(const k of RANKS){if(xp>=k[0])r=k;else{nx=k;break}}return {name:r[1],at:r[0],next:nx}}
+const unlocked=i=>prog.all||i===0||!!prog.cleared[STAGES[i-1].id];
+const goldOpen=()=>prog.all||!!prog.cleared.frost;
+const skinOpen=()=>prog.all||!!prog.cleared.frost;
+
+function fallbackHash(s){let o="";for(let k=0;k<8;k++){let h=(0x811c9dc5^k)>>>0;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}o+=h.toString(16).padStart(8,"0")}return o}
+async function sha(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return fallbackHash(s)}}
+function randHex(n){const a=new Uint8Array(n);try{crypto.getRandomValues(a)}catch(e){a.forEach((_,i)=>a[i]=Math.random()*256|0)}return [...a].map(x=>x.toString(16).padStart(2,"0")).join("")}
+
+function die(v,s,cls=""){if(!v)return `<span class="die back ${cls}" style="--s:${s}px">?</span>`;return `<span class="die ${cls}" style="--s:${s}px">${[...Array(9)].map((_,i)=>`<i class="${PIPS[v].includes(i)?"p":""}"></i>`).join("")}</span>`}
+function gnome(hat,cls=""){return `<svg class="${cls}" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 1 L33 23 L7 23 Z" fill="${hat}"/><path d="M20 1 L33 23 L24 23 Z" fill="#00000030"/><circle cx="20" cy="27" r="8" fill="#f2c9a8"/><path d="M11 27 Q20 50 29 27 Q20 34 11 27" fill="#efe6dc"/><circle cx="20" cy="29" r="2.8" fill="#e08f74"/><circle cx="16.5" cy="25" r="1.2" fill="#2a0f17"/><circle cx="23.5" cy="25" r="1.2" fill="#2a0f17"/><rect x="6" y="21" width="28" height="4" rx="2" fill="${hat}"/></svg>`}
+
+function scene(id){const open=`<svg class="scene" viewBox="0 0 500 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">`;let g="";
+  if(id==="rusty"){g=`<rect width="500" height="400" fill="#3a1620"/>${[...Array(10)].map((_,i)=>`<rect x="${i*50}" y="0" width="48" height="400" fill="#43192a"/>`).join("")}<rect x="360" y="40" width="100" height="90" rx="6" fill="#1a2240"/><circle cx="420" cy="78" r="18" fill="#f6e9c0"/><rect x="360" y="83" width="100" height="5" fill="#5a2a1a"/><rect x="408" y="40" width="5" height="90" fill="#5a2a1a"/><rect x="30" y="70" width="200" height="10" fill="#6a351f"/>${[0,1,2,3,4].map(i=>`<rect x="${42+i*38}" y="44" width="22" height="26" rx="3" fill="#b9763f"/><rect x="${64+i*38}" y="50" width="6" height="14" rx="3" fill="none" stroke="#b9763f" stroke-width="3"/>`).join("")}${[[60,330],[440,330],[250,20]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="40" fill="#f2c14e" opacity=".12"/><rect x="${x-5}" y="${y-4}" width="10" height="24" fill="#f4ead8"/><ellipse cx="${x}" cy="${y-9}" rx="4" ry="7" fill="#f2c14e"/>`).join("")}`}
+  if(id==="mush"){g=`<defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1c1a"/><stop offset="1" stop-color="#163a2f"/></linearGradient></defs><rect width="500" height="400" fill="url(#mg)"/>${[[40,250,70,"#ff7ad9"],[110,300,45,"#c86bff"],[440,240,80,"#ff7ad9"],[380,310,40,"#c86bff"],[250,40,55,"#ff9ae4"]].map(([x,y,r,c])=>`<circle cx="${x}" cy="${y-r*.3}" r="${r*1.5}" fill="${c}" opacity=".13"/><rect x="${x-r*.18}" y="${y-r*.3}" width="${r*.36}" height="${r*1.4}" rx="${r*.1}" fill="#e9dcc8"/><path d="M${x-r} ${y-r*.2} Q${x} ${y-r*1.4} ${x+r} ${y-r*.2} Z" fill="${c}"/><circle cx="${x-r*.35}" cy="${y-r*.55}" r="${r*.12}" fill="#fff" opacity=".8"/><circle cx="${x+r*.3}" cy="${y-r*.7}" r="${r*.09}" fill="#fff" opacity=".8"/>`).join("")}${[...Array(18)].map((_,i)=>`<circle cx="${(i*97)%500}" cy="${(i*61)%380+10}" r="2.2" fill="#f6ff9e" opacity=".8"/>`).join("")}`}
+  if(id==="frost"){g=`<defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a2d"/><stop offset="1" stop-color="#23476b"/></linearGradient></defs><rect width="500" height="400" fill="url(#fg)"/><path d="M0 230 L90 120 L160 200 L250 90 L340 190 L420 110 L500 200 L500 400 L0 400Z" fill="#8fb5cc"/><path d="M90 120 L115 150 L70 145Z M250 90 L280 130 L225 125Z M420 110 L445 140 L400 138Z" fill="#f2fbff"/><path d="M0 300 L120 240 L260 290 L380 230 L500 280 L500 400 L0 400Z" fill="#c9e6f5" opacity=".55"/>${[...Array(30)].map((_,i)=>`<circle cx="${(i*83)%500}" cy="${(i*47)%390}" r="${1.5+(i%3)}" fill="#fff" opacity=".85"/>`).join("")}`}
+  if(id==="gold"){g=`<rect width="500" height="400" fill="#2f1c48"/>${[30,130,330,430].map(x=>`<rect x="${x}" y="0" width="40" height="400" fill="#3d2560"/><rect x="${x-6}" y="0" width="52" height="16" fill="#d9a83f"/><rect x="${x-6}" y="384" width="52" height="16" fill="#d9a83f"/><rect x="${x+16}" y="16" width="8" height="368" fill="#d9a83f" opacity=".35"/>`).join("")}<path d="M215 30 L230 55 L250 28 L270 55 L285 30 L280 75 L220 75Z" fill="#ffd25e"/><rect x="220" y="75" width="60" height="8" fill="#d9a83f"/>${[180,320].map(x=>`<path d="M${x-22} 0 L${x+22} 0 L${x+22} 90 L${x} 75 L${x-22} 90Z" fill="#9e2a3a"/>`).join("")}`}
+  return open+g+"</svg>"}
+
+function log(kind,fn,text){if(!$("log"))return;const li=document.createElement("li");li.className=kind;block+=1+(Math.random()*3|0);
+  const b=document.createElement("span");b.className="blk";b.textContent=kind==="local"?"device":"#"+block;
+  const c=document.createElement("code");c.textContent=fn;li.append(b,c," "+text);$("log").append(li)}
+
+/* ---------- rules ---------- */
+const alive=()=>S.p.filter(p=>p.dice>0);
+const total=()=>alive().reduce((a,p)=>a+p.dice,0);
+const matches=(x,f)=>x===f||(S.cfg.wild&&x===1&&f!==1);
+const pf=f=>S.cfg.wild&&f!==1?1/3:1/6;
+const faces=()=>S.cfg.wild?[2,3,4,5,6]:[1,2,3,4,5,6];
+function nextAlive(i){const n=S.p.length;for(let k=1;k<=n;k++){const j=(i+k)%n;if(S.p[j].dice>0)return j}return i}
+function legal(q,f){if(q<1||q>total()||!faces().includes(f))return false;if(!S.bid)return true;return q>S.bid.q||(q===S.bid.q&&f>S.bid.f)}
+function minLegal(f){if(!S.bid)return {q:1,f};return f>S.bid.f?{q:S.bid.q,f}:{q:S.bid.q+1,f}}
+function seenBy(i){const seen=[...S.p[i].roll];S.p.forEach((p,j)=>{if(j===i||p.dice===0)return;if(S.cfg.frozen&&p.roll.length)seen.push(p.roll[0]);if(i===0)S.peeked.filter(k=>k.j===j).forEach(k=>seen.push(p.roll[k.idx]))});return seen}
+function estimate(i,f){const seen=seenBy(i),c=seen.filter(x=>matches(x,f)).length,u=total()-seen.length;return {c,u,exp:c+u*pf(f)}}
+
+/* ---------- flow ---------- */
+function openStage(cfg){S={cfg,p:[{n:"You",h:"#e2483d",dice:3,roll:[],secret:"",commit:""},...cfg.opp.map(n=>({n,h:PERS[n].h,dice:3,roll:[],secret:"",commit:"",bot:PERS[n]}))],bid:null,turn:0,starter:0,phase:"intro",round:0,result:null,peeked:[],peek:1,mug:1,armed:false,say:{},note:"",lastYou:null};
+  screen="game";document.body.dataset.s=cfg.id;render();
+  log("ok","OpenTable",`${cfg.n}: ${S.p.length} seats, 3 dice each. ${cfg.money?"Stake 10 GNOT.":"Free practice stage."}`);
+  if(cfg.money)S.p.forEach((p,k)=>log("ok","Join",`${p.n} locks 10 GNOT. Pot ${(k+1)*10} GNOT.`));
+  say(S.p.findIndex(p=>p.n===cfg.boss),"intro")}
+
+function say(i,key,v={}){const p=S.p[i];if(!p||!p.bot)return;const lines=p.bot.L[key]||p.bot.L.bid;const t=pick(lines).replace(/\{q\}/g,v.q).replace(/\{f\}/g,FN[v.f]||"");
+  const id=++sayId;S.say[i]={t,id};render();setTimeout(()=>{if(S&&S.say[i]&&S.say[i].id===id){delete S.say[i];render()}},2800)}
+
+async function newRound(){const G=S;S.round++;S.bid=null;S.result=null;S.note="";S.peeked=[];S.phase="commit";S.p.forEach(p=>{p.roll=[];p.secret="";p.commit=""});render();
+  for(const p of alive()){p.secret=randHex(16);p.commit=await sha(p.secret);log("ok","Commit",p.bot&&!S.cfg.money?`House seals ${p.n}'s envelope: ${short(p.commit)}`:`${p.n} seals an envelope: ${short(p.commit)}`);render();await wait(220);if(S!==G)return}
+  if(S!==G)return;const seed=await sha(alive().map(p=>p.commit).join(""));log("ok","Seed",`Round ${S.round} seed = hash(all envelopes) = ${short(seed)}`);
+  for(const p of alive()){for(let i=0;i<p.dice;i++){const h=await sha(p.secret+"|"+seed+"|"+i);p.roll.push(parseInt(h.slice(0,8),16)%6+1)}}
+  if(S.p[0].dice>0)log("local","Roll",`Your browser computed your dice: ${S.p[0].roll.join(", ")}. Nobody else can see them.`);
+  if(S.cfg.frozen)log("ok","Freeze",`First dice shown to all: ${alive().map(p=>p.n+" "+p.roll[0]).join(", ")}`);
+  await wait(300);if(S!==G)return;S.phase="bid";S.turn=S.starter;const f=bestFace(0);S.sel={q:1,f};render();if(S.turn!==0)botTurn()}
+
+function bestFace(i){let b=6,m=-1;for(const f of [...faces()].reverse()){const c=S.p[i].roll.filter(x=>matches(x,f)).length;if(c>m){m=c;b=f}}return b}
+
+function placeBid(i,q,f,flavor){S.bid={q,f,by:i};if(i===0)S.lastYou=f;log("ok","Bid",`${S.p[i].n}: "at least ${q} ${FN[f]}"`);
+  if(i>0)say(i,flavor||"bid",{q,f});S.turn=nextAlive(i);
+  if(S.turn===0&&S.p[0].dice>0){const m=minLegal(S.sel.f);S.sel=legal(m.q,m.f)?m:minLegal(faces()[0])}
+  render();if(S.turn!==0)botTurn()}
+
+async function callLiar(i){const G=S,bid=S.bid;S.phase="reveal";S.turn=-1;S.note="";if(i>0)say(i,"call");
+  log("ok","CallLiar",`${S.p[i].n} calls liar on ${S.p[bid.by].n}'s "${bid.q} ${FN[bid.f]}"`);S.result={bid,caller:i};render();await wait(600);if(S!==G)return;
+  for(const p of alive()){log("ok","Reveal",`${p.n} opens envelope ${short(p.secret)}. Matches seal ✓ Dice: ${p.roll.join(", ")}`);await wait(200);if(S!==G)return}
+  const count=alive().reduce((a,p)=>a+p.roll.filter(x=>matches(x,bid.f)).length,0);
+  let loser=count>=bid.q?i:bid.by;
+  const wl=S.cfg.wild&&bid.f!==1?" (counting wild 1s)":"";
+  let why=count>=bid.q?`There ${count===1?"was":"were"} ${count} ${FN[bid.f]}${wl}. The claim was true, so ${S.p[i].n==="You"?"you lose":S.p[i].n+" loses"} a die.`:`Only ${count} ${FN[bid.f]}${wl}. ${S.p[bid.by].n==="You"?"You were":S.p[bid.by].n+" was"} bluffing and ${S.p[bid.by].n==="You"?"lose":"loses"} a die.`;
+  if(loser===0&&S.armed){S.armed=false;S.mug--;why+=" Your Iron Mug blocks it. You keep your die!";log("local","IronMug","Iron Mug used: you keep your die.")}
+  else{S.p[loser].dice--}
+  log("ok","Settle",why);S.result={...S.result,count,loser,why};
+  S.p.forEach((p,k)=>{if(k>0&&p.dice>0)say(k,k===loser?"lose":"win")});
+  if(S.p[loser].dice===0)log("bad","Out",`${S.p[loser].n} ${loser===0?"have":"has"} no dice left.`);
+  S.starter=S.p[loser].dice>0?loser:nextAlive(loser);
+  if(S.p[0].dice===0){S.phase="lost";const bi=S.p.findIndex(p=>p.n===S.cfg.boss);say(bi,"victory");if(S.cfg.money)log("ok","Payout","You're out. The game goes on without you; your 10 GNOT stays in the pot.")}
+  else if(alive().length===1){S.phase="won";finishWin()}
+  else S.phase="settle";
+  render()}
+
+function finishWin(){const c=S.cfg,before=rankOf(prog.xp).name,first=!prog.cleared[c.id];prog.cleared[c.id]=true;prog.xp+=first?c.xp:Math.round(c.xp/4);save();
+  S.reward={xp:first?c.xp:Math.round(c.xp/4),rankUp:rankOf(prog.xp).name!==before?rankOf(prog.xp).name:null,
+    unlock:c.id==="rusty"?"Mushroom Inn":c.id==="mush"?"Frost Lodge":c.id==="frost"?"Golden dice and the Gold Table":null};
+  const bi=S.p.findIndex(p=>p.n===c.boss);if(bi>0){S.say[bi]={t:pick(S.p[bi].bot.L.defeat),id:++sayId}}
+  if(c.money)log("ok","Payout","You win the pot: 39.2 GNOT. Tavern fee 0.8 GNOT to the realm owner.");
+  log("ok","SaveProgress",`Profile updated: ${rankOf(prog.xp).name}, ${prog.xp} XP${S.reward.unlock?", unlocked "+S.reward.unlock:""}.`)}
+
+function botTurn(){const i=S.turn,G=S;setTimeout(()=>{if(S!==G||S.turn!==i||S.phase!=="bid")return;const m=botMove(i);if(m==="call")callLiar(i);else placeBid(i,m.q,m.f,m.flavor)},1150)}
+
+function botMove(i){const me=S.p[i],P=me.bot;
+  if(S.bid){const e=estimate(i,S.bid.f);if(S.bid.q>e.c&&S.bid.q-e.exp>P.call+Math.random()*.6)return "call"}
+  let best=null;
+  for(const f of faces()){const e=estimate(i,f);let q=S.bid?minLegal(f).q:Math.max(1,Math.floor(e.exp*.8));if(P.agg&&Math.random()<P.agg)q++;if(!legal(q,f))continue;
+    const sc=e.exp-q+Math.random()*.6+f*.02;if(!best||sc>best.sc)best={q,f,sc,flavor:"bid"}}
+  if(P.copy&&S.lastYou&&Math.random()<P.copy){const m=minLegal(S.lastYou);if(legal(m.q,m.f)){const e=estimate(i,m.f);best={...m,sc:e.exp-m.q+.5,flavor:"copy"}}}
+  if(Math.random()<P.bluff){const f=pick(faces()),m=minLegal(f);if(legal(m.q,m.f)&&(!best||best.sc>-1.5))best={...m,sc:0,flavor:"bluff"}}
+  if(!best)return S.bid?"call":{q:1,f:bestFace(i),flavor:"bid"};
+  if(S.bid&&best.sc<-P.call-.3)return "call";
+  if(best.flavor!=="bluff"){const e=estimate(i,best.f);if(best.q>e.exp+.6)best.flavor="bluff"}
+  return best}
+
+function usePeek(){const c=[];S.p.forEach((p,j)=>{if(j===0||p.dice===0)return;p.roll.forEach((_,idx)=>{if(S.cfg.frozen&&idx===0)return;if(!S.peeked.some(k=>k.j===j&&k.idx===idx))c.push({j,idx})})});
+  if(!c.length||S.peek<1)return;const k=pick(c);S.peeked.push(k);S.peek--;log("local","PeekPotion",`You peek under ${S.p[k.j].n}'s cup: one die shows ${S.p[k.j].roll[k.idx]}.`);render()}
+
+/* ---------- views ---------- */
+function verdict(q,e){if(q<=e.c)return "Certainly true";if(q<=e.exp+.25)return "Likely true";if(q<=e.exp+1.1)return "Coin flip";return "Probably a bluff"}
+function hint(){const you=0;let out="";
+  if(S.bid&&S.bid.by!==0){const e=estimate(you,S.bid.f);out+=`<div class="hint">Claim on the table: <b>at least ${S.bid.q} ${FN[S.bid.f]}</b>. You can see ${e.c} of them${S.cfg.wild?" (1s count too)":""}. ${e.u} dice are hidden, so expect about ${e.exp.toFixed(1)} in total. Verdict: <b>${verdict(S.bid.q,e)}</b>.</div>`}
+  const e2=estimate(you,S.sel.f);out+=`<div class="hint">Your bid of ${S.sel.q} ${FN[S.sel.f]}: <b>${verdict(S.sel.q,e2)}</b> (about ${e2.exp.toFixed(1)} expected).</div>`;return out}
+
+function seatHTML(p,i){const n=S.p.length,pos=SEATS[n][i],you=i===0,rev=!!(S.result&&S.result.count!==undefined);
+  let dice="";if(p.roll.length&&(p.dice>0||rev)){dice=p.roll.map((v,idx)=>{const fr=S.cfg.frozen&&idx===0,pk=S.peeked.some(k=>k.j===i&&k.idx===idx);
+      const show=you||rev||fr||pk,cls=["roll",you&&prog.skin==="gold"?"gold":"",fr?"frz":"",pk&&!rev?"peek":"",rev&&matches(v,S.result.bid.f)?"hit":""].join(" ");
+      return show?die(v,you?32:20,cls):die(0,20)}).join("")}
+  else if(p.dice>0)dice=[...Array(p.dice)].map(()=>die(0,you?32:20)).join("");
+  const cls=["seat",pos,S.turn===i&&S.phase==="bid"?"turn":"",p.dice===0?"out":""].join(" ");
+  const h=p.commit&&!you&&!rev?`<span class="hash">sealed ${short(p.commit)}</span>`:"";
+  const b=S.say[i]?`<div class="bubble">${S.say[i].t}</div>`:"";
+  return `<div class="${cls}">${b}${gnome(p.h)}<b>${p.n}</b><span class="stake">${p.dice>0?p.dice+" dice"+(S.cfg.money?" · 10 GNOT in":""):"out"}</span><div class="cup">${dice}</div>${h}</div>`}
+
+function centerHTML(){if(S.result&&S.result.why)return `<span class="who">${S.p[S.result.caller].n} called liar</span><span class="big">${S.result.count} ${die(S.result.bid.f,50)}</span><span class="msg">${S.result.why}</span>`;
+  if(S.phase==="reveal")return `<span class="who">Liar!</span><span class="msg">Opening every envelope…</span>`;
+  if(S.phase==="commit")return `<span class="who">Round ${S.round}</span><span class="msg">Shaking cups. Sealing envelopes…</span>`;
+  if(S.phase!=="bid")return "";
+  if(!S.bid)return `<span class="who">Round ${S.round} · ${total()} dice on the table</span><span class="msg">${S.turn===0?"You open":S.p[S.turn].n+" opens"} the bidding</span>`;
+  return `<span class="who">${S.p[S.bid.by].n} claims at least</span><span class="big">${S.bid.q} × ${die(S.bid.f,52)}</span><span class="msg">among all ${total()} dice</span>`}
+
+function overlayHTML(){const c=S.cfg,bi=S.p.findIndex(p=>p.n===c.boss),boss=S.p[bi];
+  if(S.phase==="intro"){const opp=S.p.slice(1).map(p=>`<div>${gnome(p.h)}${p.n}</div>`).join("");
+    return `<div class="ov"><div class="vs"><div>${gnome("#e2483d")}You</div><span class="vsx">VS</span>${opp}</div><h2>${c.money?"":"Stage "+(STAGES.indexOf(c)+1)+" · "}${c.n}</h2><p class="rule">${c.rule}</p><p class="quote">“${PERS[c.boss].L.intro[0]}”</p><button class="btn main" data-act="start">Roll the dice!</button></div>`}
+  if(S.phase==="won"){const r=S.reward,i=STAGES.indexOf(c),nx=i>=0&&i<STAGES.length-1?STAGES[i+1]:null;
+    return `<div class="ov"><span class="ko">${c.money?"You take the pot!":"Stage cleared!"}</span>${c.money?`<p class="rule">+39.2 GNOT</p>`:""}<p>+${r.xp} XP${r.rankUp?` · New rank: <b>${r.rankUp}</b>`:""}</p>${r.unlock?`<p class="rule">Unlocked: ${r.unlock}</p>`:""}<p class="quote">${boss.n}: “${S.say[bi]?S.say[bi].t:pick(boss.bot.L.defeat)}”</p><div class="row">${nx?`<button class="btn main" data-act="play" data-id="${nx.id}">Next stage</button>`:""}${c.id==="frost"?`<button class="btn main" data-act="play" data-id="gold">Gold Table</button>`:""}<button class="btn" data-act="map">Back to map</button></div></div>`}
+  if(S.phase==="lost")return `<div class="ov"><span class="ko">Knocked out!</span><p class="quote">${boss.n}: “${pick(boss.bot.L.victory)}”</p><p>Tip: ${c.boss==="Pip"?"Pip stutters when he bluffs.":c.boss==="Bramble"?"Bramble rarely bluffs, so believe her claims more.":c.boss==="Old Tock"?"Tock copies your face. Bid a face you don't have to lure him.":"Ember overbids. Call her big claims."}</p><div class="row"><button class="btn main" data-act="play" data-id="${c.id}">Try again</button><button class="btn" data-act="map">Back to map</button></div></div>`;
+  return ""}
+
+function controlsHTML(){const you=S.p[0];
+  if(S.phase==="intro"||S.phase==="won"||S.phase==="lost")return `<p class="note">${S.cfg.rule}</p>`;
+  if(S.phase==="settle")return `<p class="note">Round over. ${S.result.loser===0?"You lost a die.":S.p[S.result.loser].n+" lost a die."}</p><button class="btn main" data-act="next">Next round</button>`;
+  if(S.phase!=="bid")return `<p class="note">Sealing envelopes and mixing the seed…</p>`;
+  if(S.turn!==0)return `<p class="note">${S.p[S.turn].n} is thinking…</p>`;
+  const {q,f}=S.sel,ok=legal(q,f);
+  return `<p class="note">Your turn. Make a bigger claim (more dice, or the same number of a higher face), or call liar.</p>${hint()}
+  <div class="step"><button class="btn" data-act="q-" aria-label="Fewer">−</button><output>${q}</output><button class="btn" data-act="q+" aria-label="More">+</button><span>×</span></div>
+  <div class="faces">${[1,2,3,4,5,6].map(v=>`<button data-act="f" data-v="${v}" aria-pressed="${v===f}" aria-label="Face ${v}" ${faces().includes(v)?"":"disabled"}>${die(v,30)}</button>`).join("")}</div>
+  <button class="btn main" data-act="bid" ${ok?"":"disabled"}>Claim ${q} ${FN[f]}</button>
+  <button class="btn liar" data-act="liar" ${S.bid?"":"disabled"}>Liar!</button>
+  <div class="drinks"><button class="btn" data-act="peek" ${S.peek>0?"":"disabled"}>Peek Potion (${S.peek})</button><button class="btn ${S.armed?"on":""}" data-act="mug" ${S.mug>0?"":"disabled"}>Iron Mug (${S.mug})${S.armed?": ready":""}</button></div>`}
+
+function renderGame(){const c=S.cfg;
+  if(!$("table")){$("app").innerHTML=`<div class="wrap"><div class="gbar"><button class="btn" data-act="map">← Map</button><h2 id="gt"></h2><span class="chip" id="gr"></span></div><div class="grid"><section><div class="table" id="table"></div><div class="controls" id="controls"></div></section><aside class="chain"><h2>Realm log</h2><p>What the Gno.land realm would record. Teal: proofs anyone can check. Gold: only on your device.</p><ol id="log"></ol></aside></div></div>`}
+  $("gt").textContent=c.n;$("gr").textContent=c.short;
+  $("table").innerHTML=scene(c.id)+`<div class="felt"></div><div class="center">${centerHTML()}</div>`+S.p.map(seatHTML).join("")+overlayHTML();
+  $("controls").innerHTML=controlsHTML()}
+
+function renderMap(){document.body.dataset.s="rusty";const r=rankOf(prog.xp),pct=r.next?Math.round((prog.xp-r.at)/(r.next[0]-r.at)*100):100;
+  const card=(c,i)=>{const open=c.money?goldOpen():unlocked(i),done=!!prog.cleared[c.id],P=PERS[c.boss];
+    return `<article class="card ${open?"":"locked"}" data-s="${c.id}"><div class="mini">${scene(c.id)}${gnome(P.h,"boss")}</div><div class="body"><span class="tag">${c.money?"Real-money table":"Stage "+(i+1)} ${done?'<span class="chip ok">Cleared</span>':open?"":'<span class="chip">Locked</span>'}</span><h3>${c.n}</h3><p class="who">Boss: ${c.boss}. ${P.desc}</p><p class="rule">${c.rule}</p>
+    <button class="btn ${open?"main":""}" data-act="play" data-id="${c.id}" ${open?"":"disabled"}>${!open?(c.money?"Beat Frost Lodge to unlock":"Beat the last stage to unlock"):done?"Play again":"Play"}</button></div></article>`};
+  $("app").innerHTML=`<div class="wrap"><header class="maphead"><div><h1>Tavern Crawl</h1><p>Liar's Dice through the taverns of Gno.land. Beat each boss gnome to unlock the next tavern. Every stage brings a new look, a new opponent and a new rule.</p></div>
+  <div class="rank"><b>${r.name}</b><div class="bar"><i style="width:${pct}%"></i></div><span>${prog.xp} XP${r.next?` · ${r.next[0]-prog.xp} to ${r.next[1]}`:" · top rank"}</span></div></header>
+  <div class="path">${STAGES.map(card).join("")}${card(GOLD,3)}</div>
+  <div class="sec"><h2>Coming next</h2><div class="soon">${SOON.map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join("")}</div></div>
+  <div class="sec"><h2>Dice skins</h2><div class="skins"><button class="btn ${prog.skin==="ivory"?"on":""}" data-act="skin" data-id="ivory">${die(5,26)} Ivory</button><button class="btn ${prog.skin==="gold"?"on":""}" data-act="skin" data-id="gold" ${skinOpen()?"":"disabled"}>${die(6,26,"gold")} Golden ${skinOpen()?"":"· beat Frost Lodge"}</button></div></div>
+  <p class="fine">Demo: opponents are bots and no real transactions are sent. Progress is kept in this browser; in the live version rank and unlocks are saved to your Gno.land profile. <button class="btn ghost" data-act="all">Unlock all stages</button><button class="btn ghost" data-act="reset">Reset progress</button></p></div>`}
+
+function render(){if(screen==="map")renderMap();else renderGame()}
+
+document.addEventListener("click",e=>{const b=e.target.closest("button[data-act]");if(!b||b.disabled)return;const a=b.dataset.act;
+  if(a==="play"){const c=b.dataset.id==="gold"?GOLD:STAGES.find(s=>s.id===b.dataset.id);$("app").innerHTML="";return openStage(c)}
+  if(a==="map"){S=null;screen="map";return render()}
+  if(a==="all"){prog.all=true;save();return render()}
+  if(a==="reset"){prog={cleared:{},xp:0,skin:"ivory",all:false};save();return render()}
+  if(a==="skin"){prog.skin=b.dataset.id;save();return render()}
+  if(!S)return;
+  if(a==="start"&&S.phase==="intro"){S.say={};return newRound()}
+  if(a==="next"&&S.phase==="settle")return newRound();
+  if(S.turn!==0||S.phase!=="bid")return;
+  if(a==="q-")S.sel.q=Math.max(1,S.sel.q-1);
+  if(a==="q+")S.sel.q=Math.min(total(),S.sel.q+1);
+  if(a==="f")S.sel.f=+b.dataset.v;
+  if(a==="peek")return usePeek();
+  if(a==="mug"){S.armed=!S.armed;return render()}
+  if(a==="bid"&&legal(S.sel.q,S.sel.f))return placeBid(0,S.sel.q,S.sel.f);
+  if(a==="liar"&&S.bid)return callLiar(0);
+  render()});
+
+function start(d){load(d);render()}
+window.claude?.hot?.snapshot?.(()=>({prog}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
