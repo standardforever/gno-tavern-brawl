@@ -75,7 +75,7 @@ Bosses use the plain fighter (base stats, normal Special).
 
 ---
 
-## Stage 3: The game on the chain
+## Stage 3: The game on the chain ✅ done
 
 **What:** `gno/r/tavernbrawl`, the *realm* (`r/`): a package that keeps data and
 can hold GNOT. It runs duels with stakes, sealed moves (commit and reveal), boss
@@ -90,6 +90,22 @@ fights, deadlines, profiles, XP, charms and payouts, plus a page on gnoweb.
 4. The realm hashes them again. If it doesn't match your seal, it's rejected.
 
 **Done when:** realm tests play whole fights, including cheating attempts that fail.
+
+**What was added in this stage:**
+- `SetClass(class)`: pick brawler, tank or trickster. New players start as brawler.
+- `EquipCharm(charm)`: equip a charm you own, or `none`. Equipping a charm you
+  haven't earned is rejected.
+- Beating a boss for the first time awards its charm (Lucky Mug, Thick Gloves,
+  Frost Boots).
+- Every fight records both gnomes' class and charm when it starts, and sets HP
+  from them. Changing class later doesn't affect a fight already running.
+- The fight page shows each gnome's class and charm; the player page shows class,
+  equipped charm and charms owned; the JSON for the web app includes them.
+
+**Tests:** 12 realm tests on real Gno. New ones: class sets duel HP (Tank 120,
+Trickster 92), class is fixed once a fight starts, unknown class rejected,
+unowned charm rejected, beating Pip awards the Lucky Mug and it adds 10 HP in
+the next fight.
 
 ---
 

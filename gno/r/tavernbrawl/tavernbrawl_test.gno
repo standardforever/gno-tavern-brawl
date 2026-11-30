@@ -8,6 +8,8 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
+
+	rules "gno.land/p/YOUR_ADDRESS/brawlrules/v0"
 )
 
 // NOTE: cross(cur) must be called in each test's own frame for
@@ -18,6 +20,8 @@ var (
 	alice   = testutils.TestAddress("alice")
 	bob     = testutils.TestAddress("bob")
 	carol   = testutils.TestAddress("carol")
+	dave    = testutils.TestAddress("dave")
+	erin    = testutils.TestAddress("erin")
 	houseA  = testutils.TestAddress("house")
 )
 
@@ -44,7 +48,8 @@ func TestDuelKnockoutPaysWinner(cur realm, t *testing.T) {
 	testing.SetOriginSend(nil)
 
 	before := balance(alice)
-	// Alice kicks, Bob punches: kick beats punch for 20, so Bob falls in round 5.
+	// Both start as brawlers (100 HP). Alice kicks, Bob punches: a brawler's
+	// kick beats punch for 24, so Bob falls in round 5.
 	for r := 1; r <= 5; r++ {
 		testing.SetRealm(testing.NewUserRealm(alice))
 		Commit(cross(cur), id, CommitHash(id, r, alice, "kick", saltA))
@@ -134,7 +139,7 @@ func TestSpecialWithoutPowerFumbles(cur realm, t *testing.T) {
 
 	f := mustFight(id)
 	uassert.Equal(t, "fumble", f.History[0].Moves[0].String())
-	uassert.Equal(t, int64(80), f.HP[0])
+	uassert.Equal(t, int64(76), f.HP[0]) // a brawler's kick: 24
 	uassert.Equal(t, int64(100), f.HP[1])
 }
 
@@ -213,3 +218,66 @@ func TestRenderShowsFight(cur realm, t *testing.T) {
 }
 
 func itoa(n int) string { return i64(int64(n)) }
+
+/* ---------------- classes and charms (stage 3) ---------------- */
+
+func TestClassSetsDuelHP(cur realm, t *testing.T) {
+	testing.SetOriginSend(nil)
+	testing.SetRealm(testing.NewUserRealm(dave))
+	SetClass(cross(cur), "tank")
+	id := CreateDuel(cross(cur), 0)
+	testing.SetRealm(testing.NewUserRealm(erin))
+	SetClass(cross(cur), "trickster")
+	JoinDuel(cross(cur), id)
+
+	f := mustFight(id)
+	uassert.Equal(t, int64(120), f.MaxHP[0])
+	uassert.Equal(t, int64(92), f.MaxHP[1])
+	uassert.Equal(t, "tank", f.Fighters[0].Class.String())
+	uassert.Equal(t, "trickster", f.Fighters[1].Class.String())
+
+	// Changing class later does not change a fight already running.
+	testing.SetRealm(testing.NewUserRealm(dave))
+	SetClass(cross(cur), "brawler")
+	uassert.Equal(t, "tank", mustFight(id).Fighters[0].Class.String())
+}
+
+func TestUnknownClassRejected(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(dave))
+	uassert.AbortsWithMessage(t, cur, "unknown class: use brawler, tank or trickster", func() {
+		SetClass(cross(cur), "wizard")
+	})
+}
+
+func TestCharmMustBeOwned(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(erin))
+	uassert.AbortsWithMessage(t, cur, "you don't have that charm yet", func() {
+		EquipCharm(cross(cur), "lucky-mug")
+	})
+	EquipCharm(cross(cur), "none") // an empty slot is always allowed
+}
+
+func TestBossGivesCharm(cur realm, t *testing.T) {
+	house = houseA
+	testing.SetOriginSend(nil)
+	testing.SetRealm(testing.NewUserRealm(erin)) // a trickster, 92 HP
+	id := StartBoss(cross(cur), "rusty")
+	testing.SetRealm(testing.NewUserRealm(houseA))
+	HouseCommit(cross(cur), id, CommitHash(id, 1, houseA, "grab", saltH))
+	for r := 1; r <= 8; r++ {
+		testing.SetRealm(testing.NewUserRealm(erin))
+		Play(cross(cur), id, "punch")
+		testing.SetRealm(testing.NewUserRealm(houseA))
+		HouseReveal(cross(cur), id, "grab", saltH, CommitHash(id, r+1, houseA, "grab", saltH))
+	}
+	uassert.Equal(t, 0, mustFight(id).Winner)
+	p := getProfile(erin)
+	uassert.True(t, ownsCharm(p, rules.LuckyMug))
+
+	// Equip it: the next fight starts with 92 + 10 HP.
+	testing.SetRealm(testing.NewUserRealm(erin))
+	EquipCharm(cross(cur), "lucky-mug")
+	id2 := StartBoss(cross(cur), "rusty")
+	uassert.Equal(t, int64(102), mustFight(id2).MaxHP[0])
+	uassert.True(t, strings.Contains(ProfileJSON(erin), "\"equipped\":\"lucky-mug\""))
+}

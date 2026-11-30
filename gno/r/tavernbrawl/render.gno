@@ -103,6 +103,7 @@ func renderFight(id int) string {
 		"|---|---|---|",
 		"| HP | " + bar(f.HP[0], f.MaxHP[0]) + " " + i64(f.HP[0]) + " | " + bar(f.HP[1], f.MaxHP[1]) + " " + i64(f.HP[1]) + " |",
 		"| Power | " + i64(f.Pow[0]) + "% | " + i64(f.Pow[1]) + "% |",
+		"| Gnome | " + fighterText(f, 0) + " | " + fighterText(f, 1) + " |",
 		"",
 	}
 	if f.Stake > 0 {
@@ -138,6 +139,9 @@ func renderPlayer(a address) string {
 		"- XP: " + i64(p.XP),
 		"- Boss fights: " + strconv.Itoa(p.BossWins) + " won, " + strconv.Itoa(p.BossLosses) + " lost",
 		"- Duels: " + strconv.Itoa(p.DuelWins) + " won, " + strconv.Itoa(p.DuelLosses) + " lost, net " + gnot(p.Earned),
+		"- Class: " + p.Class.String(),
+		"- Charm equipped: " + p.Equipped.String(),
+		"- Charms owned: " + charmList(p),
 		"- Taverns cleared: " + strings.Join(p.Cleared, ", "),
 		"- Hat: " + hat,
 	}, "\n")
@@ -199,6 +203,7 @@ func ProfileJSON(a address) string {
 		kv("bossWins", strconv.Itoa(p.BossWins)), kv("bossLosses", strconv.Itoa(p.BossLosses)),
 		kv("duelWins", strconv.Itoa(p.DuelWins)), kv("duelLosses", strconv.Itoa(p.DuelLosses)),
 		kv("earned", i64(p.Earned)), kv("cleared", "["+strings.Join(cl, ",")+"]"), kv("goldenHat", strconv.FormatBool(p.GoldenHat)),
+		kv("class", q(p.Class.String())), kv("equipped", q(p.Equipped.String())), kv("charms", "["+strings.Join(charmNames(p), ",")+"]"),
 	}, ",") + "}"
 }
 
@@ -219,6 +224,8 @@ func fightJSON(f *Fight) string {
 		kv("a", q(string(f.Players[0]))), kv("b", q(string(f.Players[1]))),
 		kv("hpA", i64(f.HP[0])), kv("hpB", i64(f.HP[1])), kv("maxA", i64(f.MaxHP[0])), kv("maxB", i64(f.MaxHP[1])),
 		kv("powA", i64(f.Pow[0])), kv("powB", i64(f.Pow[1])), kv("stake", i64(f.Stake)),
+		kv("classA", q(f.Fighters[0].Class.String())), kv("classB", q(f.Fighters[1].Class.String())),
+		kv("charmA", q(f.Fighters[0].Charm.String())), kv("charmB", q(f.Fighters[1].Charm.String())),
 		kv("phase", q(f.Phase)), kv("round", strconv.Itoa(f.Round)),
 		kv("actedA", strconv.FormatBool(f.Acted[0])), kv("actedB", strconv.FormatBool(f.Acted[1])),
 		kv("deadline", i64(f.Deadline)), kv("winner", strconv.Itoa(f.Winner)), kv("reason", q(f.EndReason)),
@@ -245,6 +252,40 @@ func nameOf(a address) string {
 		return s[:8] + "…" + s[len(s)-4:]
 	}
 	return s
+}
+
+func fighterText(f *Fight, side int) string {
+	if f.Players[side] == address("") {
+		return ""
+	}
+	if f.Boss && side == 1 {
+		return "boss"
+	}
+	fr := f.Fighters[side]
+	t := fr.Class.String()
+	if fr.Charm != 0 {
+		t += " · " + fr.Charm.String()
+	}
+	return t
+}
+
+func charmNames(p *Profile) []string {
+	out := []string{}
+	for _, c := range p.Charms {
+		out = append(out, q(c.String()))
+	}
+	return out
+}
+
+func charmList(p *Profile) string {
+	if len(p.Charms) == 0 {
+		return "none yet"
+	}
+	names := []string{}
+	for _, c := range p.Charms {
+		names = append(names, c.String())
+	}
+	return strings.Join(names, ", ")
 }
 
 func resultText(f *Fight) string {

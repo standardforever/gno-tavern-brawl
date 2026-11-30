@@ -15,6 +15,19 @@ seeing the other one. Read your opponent, land the hit, knock them out.
 | Block | Punch, Kick (and gains +30 power) | 0 |
 | Special | Everything (14 through a Block) | 32, needs full power |
 
+## Gnome classes and charms
+
+| Class | HP | Strength | Signature Special |
+|---|---|---|---|
+| Brawler | 100 | Kicks deal 24 | Keg Slam: 40 damage |
+| Tank | 120 | Blocks give 40 power, attacks deal 2 less | Iron Belly: 20 damage, heals 20 |
+| Trickster | 92 | +6 power whenever it gains power | Pickpocket: 26 damage, steals 30 power |
+
+Beat a boss for the first time to earn its charm: **Lucky Mug** (+10 HP) from
+The Rusty Mug, **Thick Gloves** (blocks give +15 power) from Mushroom Inn, and
+**Frost Boots** (never slip on ice) from Frost Lodge. Equip one with
+`EquipCharm`. Each fight records both gnomes' class and charm when it starts.
+
 ## Two ways to fight
 
 - **Duels (real GNOT).** Two players lock the same stake in the realm. Each round

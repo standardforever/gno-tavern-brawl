@@ -36,7 +36,6 @@ const (
 	Denom        = "ugnot"
 	FeeBps       = 200 // 2% of the pot
 	MaxStake     = int64(1_000_000_000)
-	StartHP      = int64(100)
 	MaxRounds    = 40
 	ActionWindow = int64(300) // blocks each side has to act in a round
 	MinSaltLen   = 16
@@ -63,13 +62,14 @@ type Stage struct {
 	BossHP   int64
 	XP       int64
 	Rules    rules.Rules
-	Requires string // stage that must be cleared first
+	Requires string      // stage that must be cleared first
+	Charm    rules.Charm // earned the first time the stage is cleared
 }
 
 var stages = []Stage{
-	{ID: "rusty", Name: "The Rusty Mug", Boss: "Pip", BossHP: 90, XP: 100, Rules: rules.Rules{PowerMult: 1}},
-	{ID: "mush", Name: "Mushroom Inn", Boss: "Bramble", BossHP: 100, XP: 150, Rules: rules.Rules{PowerMult: 2}, Requires: "rusty"},
-	{ID: "frost", Name: "Frost Lodge", Boss: "Old Tock", BossHP: 110, XP: 200, Rules: rules.Rules{PowerMult: 1, Ice: true}, Requires: "mush"},
+	{ID: "rusty", Name: "The Rusty Mug", Boss: "Pip", BossHP: 90, XP: 100, Rules: rules.Rules{PowerMult: 1}, Charm: rules.LuckyMug},
+	{ID: "mush", Name: "Mushroom Inn", Boss: "Bramble", BossHP: 100, XP: 150, Rules: rules.Rules{PowerMult: 2}, Requires: "rusty", Charm: rules.ThickGloves},
+	{ID: "frost", Name: "Frost Lodge", Boss: "Old Tock", BossHP: 110, XP: 200, Rules: rules.Rules{PowerMult: 1, Ice: true}, Requires: "mush", Charm: rules.FrostBoots},
 }
 
 // Round is one finished exchange, kept so anyone can replay the fight.
@@ -116,6 +116,9 @@ type Profile struct {
 	Earned     int64 // net GNOT won in duels, in ugnot
 	Cleared    []string
 	GoldenHat  bool
+	Class      rules.Class   // brawler, tank or trickster; new fighters start as brawler
+	Charms     []rules.Charm // charms earned from bosses
+	Equipped   rules.Charm   // the one charm brought into fights
 }
 
 var (
@@ -148,21 +151,22 @@ func CreateDuel(cur realm, stake int64) int {
 	if sentUgnot() != stake {
 		panic("send exactly the stake in ugnot")
 	}
+	fa := fighterOf(getProfile(caller))
 	nextID++
 	f := &Fight{
-		ID:      nextID,
-		Stage:   "duel",
-		Players: [2]address{caller, address("")},
-		HP:      [2]int64{StartHP, StartHP},
-		MaxHP:   [2]int64{StartHP, StartHP},
-		Stake:   stake,
-		Rules:   rules.Rules{PowerMult: 1},
-		Phase:   PhaseOpen,
-		Winner:  -1,
-		Created: runtime.ChainHeight(),
+		ID:       nextID,
+		Stage:    "duel",
+		Players:  [2]address{caller, address("")},
+		Fighters: [2]rules.Fighter{fa, rules.Fighter{}},
+		HP:       [2]int64{rules.MaxHP(fa), 0},
+		MaxHP:    [2]int64{rules.MaxHP(fa), 0},
+		Stake:    stake,
+		Rules:    rules.Rules{PowerMult: 1},
+		Phase:    PhaseOpen,
+		Winner:   -1,
+		Created:  runtime.ChainHeight(),
 	}
 	fights.Set(fkey(f.ID), f)
-	getProfile(caller)
 	chain.Emit("DuelCreated", "id", strconv.Itoa(f.ID), "stake", strconv.FormatInt(stake, 10))
 	return f.ID
 }
@@ -198,7 +202,10 @@ func JoinDuel(cur realm, id int) {
 		panic("send exactly the duel's stake in ugnot")
 	}
 	f.Players[1] = caller
-	getProfile(caller)
+	fb := fighterOf(getProfile(caller))
+	f.Fighters[1] = fb
+	f.HP[1] = rules.MaxHP(fb)
+	f.MaxHP[1] = f.HP[1]
 	f.Round = 1
 	f.Phase = PhaseCommit
 	f.Deadline = runtime.ChainHeight() + ActionWindow
@@ -271,14 +278,16 @@ func StartBoss(cur realm, stageID string) int {
 	if st.Requires != "" && !hasCleared(p, st.Requires) {
 		panic("clear " + st.Requires + " first")
 	}
+	fa := fighterOf(p)
 	nextID++
 	f := &Fight{
 		ID:       nextID,
 		Boss:     true,
 		Stage:    st.ID,
 		Players:  [2]address{caller, house},
-		HP:       [2]int64{StartHP, st.BossHP},
-		MaxHP:    [2]int64{StartHP, st.BossHP},
+		Fighters: [2]rules.Fighter{fa, rules.Fighter{}},
+		HP:       [2]int64{rules.MaxHP(fa), st.BossHP},
+		MaxHP:    [2]int64{rules.MaxHP(fa), st.BossHP},
 		Rules:    st.Rules,
 		Phase:    PhaseHouse,
 		Round:    1,
@@ -414,6 +423,30 @@ func SetName(cur realm, name string) {
 	getProfile(cur.Previous().Address()).Name = name
 }
 
+// SetClass picks your gnome class: brawler, tank or trickster.
+// Fights already running keep the class you started them with.
+func SetClass(cur realm, class string) {
+	c, ok := rules.ParseClass(class)
+	if !ok {
+		panic("unknown class: use brawler, tank or trickster")
+	}
+	getProfile(cur.Previous().Address()).Class = c
+}
+
+// EquipCharm puts one of your charms in your charm slot, or "none" to empty it.
+// Charms are earned by beating bosses.
+func EquipCharm(cur realm, charm string) {
+	c, ok := rules.ParseCharm(charm)
+	if !ok {
+		panic("unknown charm: use lucky-mug, thick-gloves, frost-boots or none")
+	}
+	p := getProfile(cur.Previous().Address())
+	if c != rules.NoCharm && !ownsCharm(p, c) {
+		panic("you don't have that charm yet")
+	}
+	p.Equipped = c
+}
+
 // SetHouse changes the address that plays the bosses. Admin only.
 func SetHouse(cur realm, a address) {
 	requireAdmin(cur)
@@ -530,6 +563,9 @@ func settle(bk banker.Banker, self address, f *Fight) {
 			} else {
 				p.XP += st.XP
 				p.Cleared = append(p.Cleared, st.ID)
+				if st.Charm != rules.NoCharm && !ownsCharm(p, st.Charm) {
+					p.Charms = append(p.Charms, st.Charm)
+				}
 			}
 			if st.ID == "frost" {
 				p.GoldenHat = true
@@ -651,9 +687,23 @@ func getProfile(a address) *Profile {
 	if v := profiles.Get(string(a)); v != nil {
 		return v.(*Profile)
 	}
-	p := &Profile{Addr: a}
+	p := &Profile{Addr: a, Class: rules.Brawler}
 	profiles.Set(string(a), p)
 	return p
+}
+
+// fighterOf is what a player brings into a new fight: their class and charm.
+func fighterOf(p *Profile) rules.Fighter {
+	return rules.Fighter{Class: p.Class, Charm: p.Equipped}
+}
+
+func ownsCharm(p *Profile, c rules.Charm) bool {
+	for _, have := range p.Charms {
+		if have == c {
+			return true
+		}
+	}
+	return false
 }
 
 func hasCleared(p *Profile, id string) bool {
