@@ -24,10 +24,15 @@ printf '%s\n%s\n' "$PASS" "$PASS" | gnokey add alice --insecure-password-stdin -
 ALICE="$(gnokey list -home "$KEYS" | sed -n 's/.*alice (local) - addr: \(g1[a-z0-9]*\).*/\1/p')"
 HOUSE="g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5"
 
+if curl -sf --noproxy "*" -m 1 "http://$REMOTE/status" >/dev/null; then
+  echo "Something is already running on $REMOTE. Stop it first (e.g. pkill -x gnodev)." >&2
+  exit 1
+fi
+
 echo "Starting a local chain…"
-(cd "$ROOT/gno" && gnodev local -no-web -add-account "$ALICE=1000000000ugnot" ./p/brawlrules ./r/tavernbrawl >"$KEYS/gnodev.log" 2>&1) &
+(cd "$ROOT/gno" && exec gnodev local -no-web -add-account "$ALICE=1000000000ugnot" ./p/brawlrules ./r/tavernbrawl >"$KEYS/gnodev.log" 2>&1) &
 DEV=$!
-trap 'kill $DEV 2>/dev/null; rm -rf "$KEYS"' EXIT
+trap 'kill $DEV 2>/dev/null; wait $DEV 2>/dev/null; rm -rf "$KEYS"' EXIT
 for _ in $(seq 1 90); do curl -sf --noproxy "*" -m 1 "http://$REMOTE/status" >/dev/null && break; sleep 1; done
 
 alice() {
