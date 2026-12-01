@@ -1,35 +1,35 @@
 #!/usr/bin/env bash
-# Deploy Tavern Brawl to the Gno.land Onyx testnet.
-# Usage: scripts/deploy.sh <your g1 address> <gnokey key name>
+# Publish Tavern Brawl to the Gno.land Onyx testnet.
+# Usage: scripts/deploy.sh <gnokey key name>
+# The packages are published under the address in their gnomod.toml files,
+# so the key must belong to that address.
 set -euo pipefail
 
-ADDR="${1:?give your g1 address}"
-KEY="${2:?give your gnokey key name}"
+KEY="${1:?give your gnokey key name, e.g. tavernkeeper}"
 CHAIN="onyx-1"
 RPC="https://rpc.onyx.testnets.gno.land:443"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD="$(mktemp -d)"
 
-# Copy the packages and put your address into every path.
-cp -r "$ROOT/gno/p" "$ROOT/gno/r" "$BUILD/"
-grep -rl "YOUR_ADDRESS" "$BUILD" | xargs sed -i.bak "s/YOUR_ADDRESS/$ADDR/g"
-find "$BUILD" -name "*.bak" -delete
+modpath() { sed -n 's/^module = "\(.*\)"/\1/p' "$1/gnomod.toml"; }
+RULES_DIR="$ROOT/gno/p/brawlrules"
+REALM_DIR="$ROOT/gno/r/tavernbrawl"
+RULES_PATH="$(modpath "$RULES_DIR")"
+REALM_PATH="$(modpath "$REALM_DIR")"
 
-echo "Testing…"
-(cd "$BUILD/p/brawlrules" && gno test .)
+echo "Testing first…"
+"$ROOT/scripts/test.sh"
 
-echo "Publishing the rules package…"
-gnokey maketx addpkg \
-  -pkgpath "gno.land/p/$ADDR/brawlrules/v0" \
-  -pkgdir "$BUILD/p/brawlrules" \
-  -gas-fee 1000000ugnot -gas-wanted 20000000 \
-  -broadcast -chainid "$CHAIN" -remote "$RPC" "$KEY"
+publish() {
+  echo "Publishing $1 …"
+  gnokey maketx addpkg \
+    -pkgpath "$1" -pkgdir "$2" \
+    -gas-fee 200000ugnot -gas-wanted 100000000 \
+    -broadcast -chainid "$CHAIN" -remote "$RPC" "$KEY"
+}
 
-echo "Publishing the realm…"
-gnokey maketx addpkg \
-  -pkgpath "gno.land/r/$ADDR/tavernbrawl/v0" \
-  -pkgdir "$BUILD/r/tavernbrawl" \
-  -gas-fee 1000000ugnot -gas-wanted 40000000 \
-  -broadcast -chainid "$CHAIN" -remote "$RPC" "$KEY"
+publish "$RULES_PATH" "$RULES_DIR"
+publish "$REALM_PATH" "$REALM_DIR"
 
-echo "Done. Open: https://onyx.testnets.gno.land/r/$ADDR/tavernbrawl/v0"
+echo
+echo "Done. New packages on Onyx can wait for an approval check before they go live."
+echo "Game page: https://onyx.testnets.gno.land/${REALM_PATH#gno.land/}"

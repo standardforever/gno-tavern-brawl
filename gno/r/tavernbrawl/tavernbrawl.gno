@@ -29,7 +29,7 @@ import (
 
 	"gno.land/p/nt/avl/v0"
 
-	rules "gno.land/p/YOUR_ADDRESS/brawlrules/v0"
+	rules "gno.land/p/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/brawlrules/v0"
 )
 
 const (

@@ -59,19 +59,22 @@ Install the Gno toolchain (https://docs.gno.land), then from the repo root:
 scripts/test.sh        # add -v to see each test
 ```
 
-It runs the rules tests, the realm tests and `gno lint`. The package paths
-contain a `YOUR_ADDRESS` placeholder that Gno rejects, so the script tests a
-temporary copy with Gno's standard test address put in.
+It runs the rules tests, the realm tests and `gno lint`.
 
 ## Deploy to the Onyx testnet
 
+The packages live under the deployer's address:
+
+- rules: `gno.land/p/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/brawlrules/v0`
+- realm: `gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0`
+
 ```
-gnokey add tavernkeeper          # create a key, note its g1… address
-# get free test GNOT at https://faucet.gno.land (choose Onyx)
-scripts/deploy.sh g1yourAddress tavernkeeper
+# get test GNOT for that address at https://faucet.gno.land (choose Onyx)
+scripts/deploy.sh tavernkeeper   # your gnokey key name
 ```
 
-Then open `https://onyx.testnets.gno.land/r/g1yourAddress/tavernbrawl/v0`.
+Then open
+`https://onyx.testnets.gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0`.
 
 ## Why Gno.land
 

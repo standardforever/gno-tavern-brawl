@@ -15,3 +15,4 @@ house-bot/salts/
 
 # Build output
 *.bak
+.phrase

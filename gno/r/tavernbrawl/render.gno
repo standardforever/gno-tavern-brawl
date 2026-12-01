@@ -50,11 +50,11 @@ func renderHome() string {
 	fights.ReverseIterate("", "", func(_ string, v any) bool {
 		f := v.(*Fight)
 		if f.Phase == PhaseOpen && open < 10 {
-			out = append(out, "- [Duel #"+strconv.Itoa(f.ID)+"](/r/YOUR_ADDRESS/tavernbrawl/v0:fight/"+strconv.Itoa(f.ID)+") by "+nameOf(f.Players[0])+", stake "+gnot(f.Stake))
+			out = append(out, "- [Duel #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0:fight/"+strconv.Itoa(f.ID)+") by "+nameOf(f.Players[0])+", stake "+gnot(f.Stake))
 			open++
 		}
 		if f.Phase != PhaseOpen && f.Phase != PhaseDone && f.Phase != PhaseCancelled && len(live) < 10 {
-			live = append(live, "- [Fight #"+strconv.Itoa(f.ID)+"](/r/YOUR_ADDRESS/tavernbrawl/v0:fight/"+strconv.Itoa(f.ID)+"): "+nameOf(f.Players[0])+" vs "+nameOf(f.Players[1])+", round "+strconv.Itoa(f.Round))
+			live = append(live, "- [Fight #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0:fight/"+strconv.Itoa(f.ID)+"): "+nameOf(f.Players[0])+" vs "+nameOf(f.Players[1])+", round "+strconv.Itoa(f.Round))
 		}
 		return open >= 10 && len(live) >= 10
 	})

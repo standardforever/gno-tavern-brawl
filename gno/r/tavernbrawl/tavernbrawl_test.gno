@@ -9,14 +9,14 @@ import (
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
 
-	rules "gno.land/p/YOUR_ADDRESS/brawlrules/v0"
+	rules "gno.land/p/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/brawlrules/v0"
 )
 
 // NOTE: cross(cur) must be called in each test's own frame for
 // testing.SetRealm to take effect, so setup is repeated in each test.
 
 var (
-	pkgAddr = chain.PackageAddress("gno.land/r/YOUR_ADDRESS/tavernbrawl/v0")
+	pkgAddr = chain.PackageAddress("gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0")
 	alice   = testutils.TestAddress("alice")
 	bob     = testutils.TestAddress("bob")
 	carol   = testutils.TestAddress("carol")
