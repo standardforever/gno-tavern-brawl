@@ -19,7 +19,17 @@ REALM_PATH="$(modpath "$REALM_DIR")"
 echo "Testing first…"
 "$ROOT/scripts/test.sh"
 
+# Is this package already on the chain? (Published packages can't be replaced;
+# a new version gets a new path, e.g. v1.)
+exists() {
+  gnokey query vm/qfile -data "$1" -remote "$RPC" 2>/dev/null | grep -q "gnomod.toml"
+}
+
 publish() {
+  if exists "$1"; then
+    echo "Already on Onyx, skipping: $1"
+    return
+  fi
   echo "Publishing $1 …"
   gnokey maketx addpkg \
     -pkgpath "$1" -pkgdir "$2" \
