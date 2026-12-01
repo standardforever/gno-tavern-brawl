@@ -1,0 +1,8 @@
+{
+  "name": "tavern-brawl-house-bot",
+  "private": true,
+  "type": "module",
+  "description": "Plays the bosses of Tavern Brawl: seals and opens boss moves on-chain.",
+  "scripts": { "start": "node bot.mjs", "once": "node bot.mjs --once", "test": "node --test" },
+  "engines": { "node": ">=20" }
+}

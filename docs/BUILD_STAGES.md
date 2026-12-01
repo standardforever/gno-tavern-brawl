@@ -109,7 +109,7 @@ the next fight.
 
 ---
 
-## Stage 4: Go live on the testnet
+## Stage 4: Go live on the testnet ⏳ deployed, waiting for Onyx approval
 
 **What:** create your wallet key, get free test GNOT, deploy both packages to
 Onyx, and play a real duel from the terminal.
@@ -121,7 +121,7 @@ approval check on Onyx, so deploying early matters.
 
 ---
 
-## Stage 5: The house bot
+## Stage 5: The house bot ✅ done locally, goes live with the realm
 
 **What:** `house-bot/`, a small program that watches for boss fights and plays
 Pip, Bramble and Old Tock, each with their own personality. It seals the boss's
@@ -131,6 +131,22 @@ move first and opens it after you play.
 bot does it automatically, all the time.
 
 **Done when:** a boss fight on the testnet finishes without anyone typing commands.
+
+**What was built:** `house-bot/`, Node 20+ with no extra packages.
+- `bot.mjs` asks the realm for fights waiting on the house, seals the boss's
+  move (`HouseCommit`), and opens it after the player moves (`HouseReveal`),
+  sealing the next round in the same transaction.
+- `personalities.mjs`: Pip blocks when hurt, Bramble follows Block, Grab,
+  Punch, Kick, Old Tock copies your last move. Bosses only use past rounds.
+- Salts are saved before any seal is sent, so the house can always open it.
+
+**Tested:** `scripts/local-boss-fight.sh` starts a private chain and plays a
+whole fight against Pip with the bot playing Pip. First run: 10 rounds in 12
+seconds, every seal opened and matched, and Pip finished with his Special.
+Six unit tests cover the personalities.
+
+**Left for Onyx:** the realm is waiting for Onyx's approval check. Once active,
+give the bot its own key, make it the house with `SetHouse`, and keep it running.
 
 ---
 
