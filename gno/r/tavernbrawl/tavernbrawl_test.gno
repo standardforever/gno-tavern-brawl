@@ -16,7 +16,7 @@ import (
 // testing.SetRealm to take effect, so setup is repeated in each test.
 
 var (
-	pkgAddr = chain.PackageAddress("gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0")
+	pkgAddr = chain.PackageAddress("gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1")
 	alice   = testutils.TestAddress("alice")
 	bob     = testutils.TestAddress("bob")
 	carol   = testutils.TestAddress("carol")
@@ -280,4 +280,17 @@ func TestBossGivesCharm(cur realm, t *testing.T) {
 	id2 := StartBoss(cross(cur), "rusty")
 	uassert.Equal(t, int64(102), mustFight(id2).MaxHP[0])
 	uassert.True(t, strings.Contains(ProfileJSON(erin), "\"equipped\":\"lucky-mug\""))
+}
+
+func TestPlayerFightsJSON(cur realm, t *testing.T) {
+	house = houseA
+	testing.SetOriginSend(nil)
+	frank := testutils.TestAddress("frank")
+	testing.SetRealm(testing.NewUserRealm(frank))
+	uassert.Equal(t, "[]", PlayerFightsJSON(frank))
+	id := StartBoss(cross(cur), "rusty")
+	uassert.Equal(t, id, LastFightID())
+	js := PlayerFightsJSON(frank)
+	uassert.True(t, strings.Contains(js, "\"id\":"+itoa(id)+","))
+	uassert.True(t, strings.Contains(js, "\"phase\":\"house\""))
 }

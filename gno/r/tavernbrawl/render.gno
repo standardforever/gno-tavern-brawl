@@ -50,11 +50,11 @@ func renderHome() string {
 	fights.ReverseIterate("", "", func(_ string, v any) bool {
 		f := v.(*Fight)
 		if f.Phase == PhaseOpen && open < 10 {
-			out = append(out, "- [Duel #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0:fight/"+strconv.Itoa(f.ID)+") by "+nameOf(f.Players[0])+", stake "+gnot(f.Stake))
+			out = append(out, "- [Duel #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1:fight/"+strconv.Itoa(f.ID)+") by "+nameOf(f.Players[0])+", stake "+gnot(f.Stake))
 			open++
 		}
 		if f.Phase != PhaseOpen && f.Phase != PhaseDone && f.Phase != PhaseCancelled && len(live) < 10 {
-			live = append(live, "- [Fight #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0:fight/"+strconv.Itoa(f.ID)+"): "+nameOf(f.Players[0])+" vs "+nameOf(f.Players[1])+", round "+strconv.Itoa(f.Round))
+			live = append(live, "- [Fight #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1:fight/"+strconv.Itoa(f.ID)+"): "+nameOf(f.Players[0])+" vs "+nameOf(f.Players[1])+", round "+strconv.Itoa(f.Round))
 		}
 		return open >= 10 && len(live) >= 10
 	})
@@ -170,6 +170,26 @@ func OpenDuelsJSON() string {
 		return len(items) >= 50
 	})
 	return "[" + strings.Join(items, ",") + "]"
+}
+
+// PlayerFightsJSON lists a player's fights that are still running or open,
+// newest first, so the web app can resume them after a reload.
+func PlayerFightsJSON(a address) string {
+	items := []string{}
+	fights.ReverseIterate("", "", func(_ string, v any) bool {
+		f := v.(*Fight)
+		if (f.Players[0] == a || f.Players[1] == a) && f.Phase != PhaseDone && f.Phase != PhaseCancelled {
+			items = append(items, fightJSON(f))
+		}
+		return len(items) >= 20
+	})
+	return "[" + strings.Join(items, ",") + "]"
+}
+
+// LastFightID is the id of the newest fight, so a client can find the fight
+// its StartBoss or CreateDuel call just made.
+func LastFightID() int {
+	return nextID
 }
 
 // PendingHouseJSON lists boss fights waiting for the house to act.

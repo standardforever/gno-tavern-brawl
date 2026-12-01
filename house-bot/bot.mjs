@@ -18,7 +18,7 @@ import { chooseMove, bossName } from './personalities.mjs';
 
 const env = process.env;
 const cfg = {
-  realm: env.REALM ?? 'gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0',
+  realm: env.REALM ?? 'gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1',
   remote: env.GNO_REMOTE ?? '127.0.0.1:26657',
   chainId: env.GNO_CHAIN_ID ?? 'dev',
   key: env.HOUSE_KEY ?? 'house',

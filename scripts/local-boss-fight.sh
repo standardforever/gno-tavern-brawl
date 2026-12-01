@@ -9,7 +9,7 @@ set -euo pipefail
 STAGE="${1:-rusty}"
 MOVE="${2:-punch}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-REALM="gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0"
+REALM="gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1"
 REMOTE="127.0.0.1:26657"
 KEYS="$(mktemp -d)"
 PASS="local-only"

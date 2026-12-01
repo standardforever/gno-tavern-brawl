@@ -66,7 +66,7 @@ It runs the rules tests, the realm tests and `gno lint`.
 The packages live under the deployer's address:
 
 - rules: `gno.land/p/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/brawlrules/v0`
-- realm: `gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0`
+- realm: `gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1`
 
 ```
 # get test GNOT for that address at https://faucet.gno.land (choose Onyx)
@@ -74,7 +74,7 @@ scripts/deploy.sh tavernkeeper   # your gnokey key name
 ```
 
 Then open
-`https://onyx.testnets.gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v0`.
+`https://onyx.testnets.gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1`.
 
 ## Why Gno.land
 
