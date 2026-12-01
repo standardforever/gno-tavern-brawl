@@ -150,7 +150,7 @@ give the bot its own key, make it the house with `SetHouse`, and keep it running
 
 ---
 
-## Stage 6: The web app
+## Stage 6: The web app 🔨 in progress
 
 **What:** `web/`, the real game, built from the demo with the Axie-style upgrades:
 - move cards in your hand, played face down, flipped together on reveal
@@ -161,6 +161,14 @@ give the bot its own key, make it the house with `SetHouse`, and keep it running
 **Why:** this is what players and judges see and play.
 
 **Done when:** a boss fight and a GNOT duel can be played in the browser.
+
+**Progress:**
+- ✅ Foundation: `web/js/` reads the chain, seals moves in the browser, signs
+  with Adena, and wraps every player action. Checked against a local chain:
+  the browser's seal matches the realm's `CommitHash` for all five moves.
+- ✅ Realm v1 adds `PlayerFightsJSON` and `LastFightID` so the app can resume
+  fights after a reload. The realm moves to `tavernbrawl/v1`; rules stay `v0`.
+- ⬜ Screens: tavern map, class and charm picker, fight with card flip, duel lobby.
 
 ---
 
