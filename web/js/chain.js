@@ -66,3 +66,20 @@ export async function isLive(net) {
     return false;
   }
 }
+
+// Latest block height, for showing how long a player has left to act.
+export async function getHeight(net) {
+  const res = await fetch(`${net.rpc}/status`);
+  const body = await res.json();
+  return Number(body.result.sync_info.latest_block_height);
+}
+
+// GNOT balance of an address, in ugnot.
+export async function getBalance(net, addr) {
+  const res = await fetch(`${net.rpc}/abci_query?path=%22bank/balances/${addr}%22`);
+  const body = await res.json();
+  const d = body.result?.response?.ResponseBase?.Data;
+  if (!d) return 0;
+  const m = fromBase64(d).match(/(\d+)ugnot/);
+  return m ? Number(m[1]) : 0;
+}

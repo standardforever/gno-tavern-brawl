@@ -9,6 +9,13 @@ export const NETWORKS = {
     rpc: 'https://rpc.onyx.testnets.gno.land:443',
     gnoweb: 'https://onyx.testnets.gno.land',
   },
+  demo: {
+    id: 'demo',
+    name: 'Demo (in your browser, no wallet)',
+    chainId: 'demo',
+    rpc: '',
+    gnoweb: '',
+  },
   local: {
     id: 'local',
     name: 'Local chain (gnodev)',

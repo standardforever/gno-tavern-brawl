@@ -109,7 +109,7 @@ the next fight.
 
 ---
 
-## Stage 4: Go live on the testnet ⏳ deployed, waiting for Onyx approval
+## Stage 4: Go live on the testnet ✅ live on Onyx
 
 **What:** create your wallet key, get free test GNOT, deploy both packages to
 Onyx, and play a real duel from the terminal.
@@ -121,7 +121,7 @@ approval check on Onyx, so deploying early matters.
 
 ---
 
-## Stage 5: The house bot ✅ done locally, goes live with the realm
+## Stage 5: The house bot ✅ running on Onyx
 
 **What:** `house-bot/`, a small program that watches for boss fights and plays
 Pip, Bramble and Old Tock, each with their own personality. It seals the boss's
@@ -168,7 +168,15 @@ give the bot its own key, make it the house with `SetHouse`, and keep it running
   the browser's seal matches the realm's `CommitHash` for all five moves.
 - ✅ Realm v1 adds `PlayerFightsJSON` and `LastFightID` so the app can resume
   fights after a reload. The realm moves to `tavernbrawl/v1`; rules stay `v0`.
-- ⬜ Screens: tavern map, class and charm picker, fight with card flip, duel lobby.
+- ✅ Screens: tavern map with your gnome, class picker and charm slots; the duel
+  board; the fight arena with a hand of move cards, cards played face down and
+  flipped together on reveal, hit poses, sparks, damage numbers and a K.O. screen.
+- ✅ Demo mode (`?net=demo`): the whole game in the browser with play money, a
+  simulated house and tavern regulars, so anyone can try it without a wallet.
+  Its rules are checked identical to the Gno rules on 2,700 combinations.
+- ✅ Played end to end in a headless browser: a boss fight won (Lucky Mug
+  earned, Mushroom Inn unlocked) and a 1 GNOT duel won (+0.96 GNOT net).
+- ⬜ First real game on Onyx through Adena.
 
 ---
 
