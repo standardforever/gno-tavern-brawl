@@ -20,9 +20,12 @@ const STAGE_RULES = {
   frost: { bossHp: 110, xp: 200, rules: { powerMult: 1, ice: true }, charm: 'frost-boots', requires: 'mush' },
 };
 const FEE_BPS = 200;
+const START_CLOCK = 90;
+const CLOCK_INC = 10;
+const nowSec = () => Math.floor(Date.now() / 1000);
 const WINDOW = 300;
 const MOVES = ['punch', 'kick', 'grab', 'block'];
-const SAVE_KEY = 'tb:demo:v1';
+const SAVE_KEY = 'tb:demo:v2';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -78,6 +81,7 @@ export class DemoRealm {
       charmA: f.fighters[0].charm, charmB: f.fighters[1].charm,
       phase: f.phase, round: f.round, actedA: f.acted[0], actedB: f.acted[1],
       deadline: f.deadline, winner: f.winner, reason: f.reason,
+      clockA: this.clockLeft(f, 0), clockB: this.clockLeft(f, 1), runningA: f.running[0], runningB: f.running[1], outA: this.outOfTime(f, 0), outB: this.outOfTime(f, 1), now: nowSec(),
       playerMove: f.boss && f.phase === 'house-reveal' ? f.moves[0] : '',
       history: f.history.map((h) => ({ ...h })),
     };
@@ -127,9 +131,32 @@ export class DemoRealm {
       id, boss: false, stage: 'duel', a: '', b: '', hp: [0, 0], maxHp: [0, 0], pow: [0, 0], stake: 0,
       fighters: [{ class: 'plain', charm: 'none' }, { class: 'plain', charm: 'none' }], rules: { powerMult: 1 },
       phase: 'open', round: 0, commits: ['', ''], moves: ['fumble', 'fumble'], acted: [false, false],
-      deadline: 0, winner: -1, reason: '', history: [], ...f,
+      deadline: 0, winner: -1, reason: '', history: [], clock: [START_CLOCK, 0], turnStart: [0, 0], running: [false, false], ...f,
     };
     return this.s.fights[id];
+  }
+
+  /* chess clock, as in the realm */
+  startClock(f, s) { f.running[s] = true; f.turnStart[s] = nowSec(); }
+  stopClock(f, s) {
+    if (!f.running[s]) return;
+    const used = nowSec() - f.turnStart[s];
+    if (used > f.clock[s]) throw new Error('your clock ran out');
+    f.clock[s] -= used;
+    f.running[s] = false;
+  }
+  clockLeft(f, s) { return f.running[s] ? Math.max(0, f.clock[s] - (nowSec() - f.turnStart[s])) : f.clock[s]; }
+  outOfTime(f, s) { return f.running[s] && nowSec() - f.turnStart[s] > f.clock[s]; }
+  txClaimTimeout(c, [id]) {
+    const f = this.s.fights[id];
+    if (!f || ['open', 'done', 'cancelled'].includes(f.phase)) throw new Error('fight is not running');
+    const o0 = this.outOfTime(f, 0), o1 = this.outOfTime(f, 1);
+    if (!o0 && !o1) throw new Error('nobody is out of time yet');
+    f.winner = o0 && o1 ? 2 : o0 ? 1 : 0;
+    f.reason = 'out of time';
+    f.phase = 'done';
+    f.running = [false, false];
+    this.settle(f);
   }
 
   /* boss fights */
@@ -153,6 +180,7 @@ export class DemoRealm {
     if (c !== f.a) throw new Error('not your fight');
     if (!MOVES.includes(move) && move !== 'special') throw new Error('unknown move');
     if (move === 'special' && f.pow[0] < 100) throw new Error('your power bar is not full');
+    this.stopClock(f, 0);
     f.moves[0] = move;
     f.phase = 'house-reveal';
     this.houseReveal(f.id);
@@ -175,6 +203,7 @@ export class DemoRealm {
       f.commits[1] = hex(32);
       f.phase = 'player';
       f.deadline = this.height() + WINDOW;
+      this.startClock(f, 0);
     });
   }
   houseReveal(id) {
@@ -241,6 +270,9 @@ export class DemoRealm {
     f.round = 1;
     f.phase = 'commit';
     f.deadline = this.height() + WINDOW;
+    f.clock = [START_CLOCK, START_CLOCK];
+    this.startClock(f, 0);
+    this.startClock(f, 1);
     this.opponentAct(f.id);
   }
   // The regular on the other side seals, then opens, a little after each phase starts.
@@ -255,10 +287,12 @@ export class DemoRealm {
       if (g.phase === 'commit') {
         const move = g.pow[side] >= 100 && Math.random() < 0.6 ? 'special' : pick(MOVES);
         g.oppSecret = move;
+        this.stopClock(g, side);
         g.commits[side] = hex(32);
         g.acted[side] = true;
         this.afterAct(g);
       } else if (g.phase === 'reveal') {
+        this.stopClock(g, side);
         g.moves[side] = g.oppSecret === 'special' && g.pow[side] < 100 ? 'fumble' : g.oppSecret;
         g.acted[side] = true;
         this.afterAct(g);
@@ -272,6 +306,7 @@ export class DemoRealm {
     if (s < 0) throw new Error('you are not in this fight');
     if (f.acted[s]) throw new Error('you already sealed this round');
     if (hash.length !== 64) throw new Error('hash must be 64 hex characters');
+    this.stopClock(f, s);
     f.commits[s] = hash;
     f.acted[s] = true;
     this.afterAct(f);
@@ -284,6 +319,7 @@ export class DemoRealm {
     if (f.acted[s]) throw new Error('you already opened your seal');
     return commitHash(f.id, f.round, c, move, salt).then((h) => {
       if (h !== f.commits[s]) throw new Error('reveal does not match your seal');
+      this.stopClock(f, s);
       f.moves[s] = move === 'special' && f.pow[s] < 100 ? 'fumble' : move;
       f.acted[s] = true;
       this.afterAct(f);
@@ -296,6 +332,8 @@ export class DemoRealm {
       f.phase = 'reveal';
       f.acted = [false, false];
       f.deadline = this.height() + WINDOW;
+      this.startClock(f, 0);
+      this.startClock(f, 1);
       this.opponentAct(f.id);
     } else if (f.phase === 'reveal') {
       this.finishRound(f);
@@ -325,6 +363,8 @@ export class DemoRealm {
     f.moves = ['fumble', 'fumble'];
     f.acted = [false, false];
     f.deadline = this.height() + WINDOW;
+    f.clock[0] += CLOCK_INC;
+    if (!f.boss) { f.clock[1] += CLOCK_INC; this.startClock(f, 0); this.startClock(f, 1); }
     f.phase = f.boss ? 'house' : 'commit';
   }
 

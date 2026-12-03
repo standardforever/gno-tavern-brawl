@@ -43,7 +43,7 @@ unattended.
 ```
 gnokey add house                       # note its g1 address
 # send it a few GNOT for fees, then make it the house (admin only):
-gnokey maketx call -pkgpath gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1 \
+gnokey maketx call -pkgpath gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v2 \
   -func SetHouse -args <house g1 address> -gas-fee 1000000ugnot -gas-wanted 20000000 \
   -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 tavernkeeper
 
@@ -54,7 +54,7 @@ node bot.mjs
 
 | Setting | Default |
 |---|---|
-| `REALM` | `gno.land/r/g163c3…/tavernbrawl/v1` |
+| `REALM` | `gno.land/r/g163c3…/tavernbrawl/v2` |
 | `GNO_REMOTE`, `GNO_CHAIN_ID` | `127.0.0.1:26657`, `dev` |
 | `HOUSE_KEY`, `HOUSE_ADDRESS`, `HOUSE_PASSWORD` | `house`, required, empty |
 | `GNOKEY_HOME`, `GNOKEY` | gnokey's default, `gnokey` |

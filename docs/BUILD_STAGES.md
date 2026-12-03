@@ -167,7 +167,7 @@ give the bot its own key, make it the house with `SetHouse`, and keep it running
   with Adena, and wraps every player action. Checked against a local chain:
   the browser's seal matches the realm's `CommitHash` for all five moves.
 - ✅ Realm v1 adds `PlayerFightsJSON` and `LastFightID` so the app can resume
-  fights after a reload. The realm moves to `tavernbrawl/v1`; rules stay `v0`.
+  fights after a reload. The realm moves to `tavernbrawl/v2`; rules stay `v0`.
 - ✅ Screens: tavern map with your gnome, class picker and charm slots; the duel
   board; the fight arena with a hand of move cards, cards played face down and
   flipped together on reveal, hit poses, sparks, damage numbers and a K.O. screen.
@@ -200,3 +200,22 @@ record the 2–3 minute demo video, and submit on DoraHacks.
 | 5. House bot | 4–5 Dec |
 | 6. Web app | 6–12 Dec |
 | 7. Test, polish, submit | 13–17 Dec |
+
+
+---
+
+## Added 3 December: chess clock (realm v2)
+
+Each player has 90 seconds, plus 10 every round. A clock runs only while the
+game waits for that player, measured in block time (Onyx makes a block about
+every 3.7 seconds). A player whose clock hits zero loses: anyone can call
+`ClaimTimeout`, and in a duel the other player gets the pot. Acting after your
+clock ran out is refused. Before this, a stalling player could hold a fight for
+about 18 minutes per step.
+
+- Realm moves to `tavernbrawl/v2` (published packages can't change).
+- Five clock tests: running out loses the pot, no claim before time is up, only
+  the waiting side is charged and each round adds 10 seconds, acting after
+  time is up is refused, a boss-fight player who walks away loses.
+- Web app: each player's countdown under their health bar, red under 20
+  seconds; "Claim the win" appears when the chain says the other player is out.

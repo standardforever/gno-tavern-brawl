@@ -16,7 +16,7 @@ import (
 // testing.SetRealm to take effect, so setup is repeated in each test.
 
 var (
-	pkgAddr = chain.PackageAddress("gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1")
+	pkgAddr = chain.PackageAddress("gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v2")
 	alice   = testutils.TestAddress("alice")
 	bob     = testutils.TestAddress("bob")
 	carol   = testutils.TestAddress("carol")
@@ -108,7 +108,7 @@ func TestTimeoutGoesToWhoeverActed(cur realm, t *testing.T) {
 	Commit(cross(cur), id, CommitHash(id, 1, alice, "block", saltA))
 
 	testing.SetRealm(testing.NewUserRealm(carol))
-	uassert.AbortsWithMessage(t, cur, "deadline has not passed", func() {
+	uassert.AbortsWithMessage(t, cur, "nobody is out of time yet", func() {
 		ClaimTimeout(cross(cur), id)
 	})
 
@@ -293,4 +293,101 @@ func TestPlayerFightsJSON(cur realm, t *testing.T) {
 	js := PlayerFightsJSON(frank)
 	uassert.True(t, strings.Contains(js, "\"id\":"+itoa(id)+","))
 	uassert.True(t, strings.Contains(js, "\"phase\":\"house\""))
+}
+
+/* ---------------- chess clock ---------------- */
+// testing.SkipHeights moves block time forward 5 seconds per block.
+
+func TestClockRunsOutInDuel(cur realm, t *testing.T) {
+	testing.IssueCoins(pkgAddr, chain.Coins{{"ugnot", 10_000_000}})
+	gina, hal := testutils.TestAddress("gina"), testutils.TestAddress("hal")
+	testing.SetRealm(testing.NewUserRealm(gina))
+	testing.SetOriginSend(chain.Coins{{"ugnot", stake}})
+	id := CreateDuel(cross(cur), stake)
+	testing.SetRealm(testing.NewUserRealm(hal))
+	JoinDuel(cross(cur), id)
+	testing.SetOriginSend(nil)
+
+	// Gina seals at once; Hal does nothing.
+	testing.SetRealm(testing.NewUserRealm(gina))
+	Commit(cross(cur), id, CommitHash(id, 1, gina, "kick", saltA))
+
+	testing.SkipHeights(10) // 50 seconds: Hal still has 40
+	uassert.AbortsWithMessage(t, cur, "nobody is out of time yet", func() {
+		ClaimTimeout(cross(cur), id)
+	})
+	uassert.True(t, clockLeft(mustFight(id), 1) <= 40)
+	uassert.Equal(t, StartClock, clockLeft(mustFight(id), 0)) // Gina's clock stopped
+
+	uassert.True(t, strings.Contains(FightJSON(id), "\"outB\":false"))
+	testing.SkipHeights(9) // 95 seconds in total: Hal is out
+	uassert.True(t, strings.Contains(FightJSON(id), "\"outB\":true"))
+	before := balance(gina)
+	ClaimTimeout(cross(cur), id)
+	f := mustFight(id)
+	uassert.Equal(t, 0, f.Winner)
+	uassert.Equal(t, "out of time", f.EndReason)
+	pot := 2 * stake
+	uassert.Equal(t, before+pot-pot*FeeBps/10000, balance(gina))
+}
+
+func TestClockChargesOnlyTheWaitingSideAndAddsIncrement(cur realm, t *testing.T) {
+	ivy, jon := testutils.TestAddress("ivy"), testutils.TestAddress("jon")
+	testing.SetOriginSend(nil)
+	testing.SetRealm(testing.NewUserRealm(ivy))
+	id := CreateDuel(cross(cur), 0)
+	testing.SetRealm(testing.NewUserRealm(jon))
+	JoinDuel(cross(cur), id)
+
+	testing.SkipHeights(4) // both took 20 seconds to seal
+	testing.SetRealm(testing.NewUserRealm(ivy))
+	Commit(cross(cur), id, CommitHash(id, 1, ivy, "grab", saltA))
+	testing.SetRealm(testing.NewUserRealm(jon))
+	Commit(cross(cur), id, CommitHash(id, 1, jon, "kick", saltB))
+
+	testing.SkipHeights(2) // Ivy opens after 10 seconds, Jon after 10 more
+	testing.SetRealm(testing.NewUserRealm(ivy))
+	Reveal(cross(cur), id, "grab", saltA)
+	testing.SkipHeights(2)
+	testing.SetRealm(testing.NewUserRealm(jon))
+	Reveal(cross(cur), id, "kick", saltB)
+
+	f := mustFight(id)
+	uassert.Equal(t, 2, f.Round)
+	uassert.Equal(t, StartClock-20-10+ClockIncrement, f.Clock[0]) // 70
+	uassert.Equal(t, StartClock-20-20+ClockIncrement, f.Clock[1]) // 60
+}
+
+func TestActingAfterClockRanOutIsRefused(cur realm, t *testing.T) {
+	kim, lou := testutils.TestAddress("kim"), testutils.TestAddress("lou")
+	testing.SetOriginSend(nil)
+	testing.SetRealm(testing.NewUserRealm(kim))
+	id := CreateDuel(cross(cur), 0)
+	testing.SetRealm(testing.NewUserRealm(lou))
+	JoinDuel(cross(cur), id)
+	testing.SkipHeights(19) // 95 seconds
+	testing.SetRealm(testing.NewUserRealm(kim))
+	uassert.AbortsWithMessage(t, cur, "your clock ran out", func() {
+		Commit(cross(cur), id, CommitHash(id, 1, kim, "kick", saltA))
+	})
+	// Both ran out: a draw, stakes back.
+	ClaimTimeout(cross(cur), id)
+	uassert.Equal(t, 2, mustFight(id).Winner)
+}
+
+func TestBossPlayerClock(cur realm, t *testing.T) {
+	house = houseA
+	mae := testutils.TestAddress("mae")
+	testing.SetOriginSend(nil)
+	testing.SetRealm(testing.NewUserRealm(mae))
+	id := StartBoss(cross(cur), "rusty")
+	testing.SkipHeights(30) // the house takes its time: the player's clock isn't running
+	uassert.Equal(t, StartClock, clockLeft(mustFight(id), 0))
+	testing.SetRealm(testing.NewUserRealm(houseA))
+	HouseCommit(cross(cur), id, CommitHash(id, 1, houseA, "grab", saltH))
+	testing.SkipHeights(19) // now the player walks away
+	ClaimTimeout(cross(cur), id)
+	f := mustFight(id)
+	uassert.Equal(t, 1, f.Winner)
+	uassert.Equal(t, "out of time", f.EndReason)
 }

@@ -66,7 +66,7 @@ It runs the rules tests, the realm tests and `gno lint`.
 The packages live under the deployer's address:
 
 - rules: `gno.land/p/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/brawlrules/v0`
-- realm: `gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1`
+- realm: `gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v2`
 
 ```
 # get test GNOT for that address at https://faucet.gno.land (choose Onyx)
@@ -74,14 +74,17 @@ scripts/deploy.sh tavernkeeper   # your gnokey key name
 ```
 
 Then open
-`https://onyx.testnets.gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1`.
+`https://onyx.testnets.gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v2`.
 
 ## Why Gno.land
 
 - **Sealed moves:** the seal is `sha256("tavernbrawl|id|round|address|move|salt")`.
   The player's address is inside it, so copying an opponent's seal is useless.
 - **The realm holds the money:** stakes sit in the realm and go straight to the winner.
-- **Nobody can stall you out of a win:** each step has a deadline in blocks. An
-  opponent who stops answering loses the pot.
+- **A chess clock for each player:** 90 seconds each, plus 10 every round.
+  Your clock only runs while the game waits for you, measured in block time.
+  Run out and you lose; anyone can claim the win, and in a duel the other
+  player gets the pot. If the house stalls a boss fight, it is voided and the
+  stall is counted on the public page.
 - **Fights anyone can check:** the rules are a pure package and every round is
   stored on-chain, so any fight can be replayed.

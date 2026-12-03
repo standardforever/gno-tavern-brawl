@@ -26,6 +26,7 @@ import (
 	"crypto/sha256"
 	"strconv"
 	"strings"
+	"time"
 
 	"gno.land/p/nt/avl/v0"
 
@@ -37,9 +38,14 @@ const (
 	FeeBps       = 200 // 2% of the pot
 	MaxStake     = int64(1_000_000_000)
 	MaxRounds    = 40
-	ActionWindow = int64(300) // blocks each side has to act in a round
-	MinSaltLen   = 16
-	recentMax    = 20
+	ActionWindow = int64(300) // blocks the house has to act in a boss fight
+
+	// Chess clock: each player has their own time bank, in seconds of block
+	// time. A clock runs only while the game is waiting for that player.
+	StartClock     = int64(90) // seconds each player starts with
+	ClockIncrement = int64(10) // seconds added to each player every new round
+	MinSaltLen     = 16
+	recentMax      = 20
 )
 
 // Fight phases.
@@ -97,8 +103,11 @@ type Fight struct {
 	Commits   [2]string
 	Moves     [2]rules.Move
 	Acted     [2]bool
-	Deadline  int64
-	Winner    int // -1 not decided, 0 or 1, 2 for a draw
+	Deadline  int64    // block height: the house's deadline in boss fights
+	Clock     [2]int64 // seconds left on each player's clock, as of TurnStart
+	TurnStart [2]int64 // block time (unix seconds) when each running clock started
+	Running   [2]bool  // whose clock is running now
+	Winner    int      // -1 not decided, 0 or 1, 2 for a draw
 	EndReason string
 	History   []Round
 	Created   int64
@@ -208,7 +217,9 @@ func JoinDuel(cur realm, id int) {
 	f.MaxHP[1] = f.HP[1]
 	f.Round = 1
 	f.Phase = PhaseCommit
-	f.Deadline = runtime.ChainHeight() + ActionWindow
+	f.Clock = [2]int64{StartClock, StartClock}
+	startClock(f, 0)
+	startClock(f, 1)
 	chain.Emit("DuelJoined", "id", strconv.Itoa(id))
 }
 
@@ -226,12 +237,14 @@ func Commit(cur realm, id int, hash string) {
 	if len(hash) != 64 {
 		panic("hash must be 64 hex characters")
 	}
+	stopClock(f, s)
 	f.Commits[s] = hash
 	f.Acted[s] = true
 	if f.Acted[0] && f.Acted[1] {
 		f.Phase = PhaseReveal
 		f.Acted = [2]bool{false, false}
-		f.Deadline = runtime.ChainHeight() + ActionWindow
+		startClock(f, 0)
+		startClock(f, 1)
 	}
 	chain.Emit("Sealed", "id", strconv.Itoa(id), "round", strconv.Itoa(f.Round), "side", strconv.Itoa(s))
 }
@@ -256,6 +269,7 @@ func Reveal(cur realm, id int, move, salt string) {
 	if m == rules.Special && f.Pow[s] < rules.MaxPower {
 		m = rules.Fumble
 	}
+	stopClock(f, s)
 	f.Moves[s] = m
 	f.Acted[s] = true
 	if f.Acted[0] && f.Acted[1] {
@@ -289,6 +303,7 @@ func StartBoss(cur realm, stageID string) int {
 		HP:       [2]int64{rules.MaxHP(fa), st.BossHP},
 		MaxHP:    [2]int64{rules.MaxHP(fa), st.BossHP},
 		Rules:    st.Rules,
+		Clock:    [2]int64{StartClock, 0},
 		Phase:    PhaseHouse,
 		Round:    1,
 		Winner:   -1,
@@ -312,7 +327,7 @@ func HouseCommit(cur realm, id int, hash string) {
 	}
 	f.Commits[1] = hash
 	f.Phase = PhasePlayer
-	f.Deadline = runtime.ChainHeight() + ActionWindow
+	startClock(f, 0)
 }
 
 // Play sends your move in a boss fight. The boss's move is already sealed.
@@ -328,6 +343,7 @@ func Play(cur realm, id int, move string) {
 	if m == rules.Special && f.Pow[0] < rules.MaxPower {
 		panic("your power bar is not full")
 	}
+	stopClock(f, 0)
 	f.Moves[0] = m
 	f.Phase = PhaseHouseReveal
 	f.Deadline = runtime.ChainHeight() + ActionWindow
@@ -363,48 +379,87 @@ func HouseReveal(cur realm, id int, move, salt, nextHash string) {
 		}
 		f.Commits[1] = nextHash
 		f.Phase = PhasePlayer
+		startClock(f, 0)
 	}
 }
 
 /* ---------------- timeouts ---------------- */
 
-// ClaimTimeout ends a fight whose deadline has passed. In a duel, whoever
-// acted wins the pot; if nobody acted, both stakes are refunded. In a boss
-// fight, an idle player loses and an idle house voids the fight.
-// Anyone may call it.
+// ClaimTimeout ends a fight where someone ran out of time. Anyone may call it.
+//   - Duels: a player whose clock hit zero loses, and the other player gets the
+//     pot. If both clocks hit zero, it's a draw and both stakes are refunded.
+//   - Boss fights: a player whose clock hit zero loses. If the house misses its
+//     deadline, the fight is void and the stall is counted in public.
 func ClaimTimeout(cur realm, id int) {
 	f := mustFight(id)
 	if f.Phase == PhaseOpen || f.Phase == PhaseDone || f.Phase == PhaseCancelled {
 		panic("fight is not running")
 	}
-	if runtime.ChainHeight() <= f.Deadline {
-		panic("deadline has not passed")
-	}
-	if f.Boss {
-		if f.Phase == PhasePlayer {
-			f.Winner = 1
-			f.EndReason = "player timed out"
-		} else {
-			// The house can stall but never fake a result: the fight is void
-			// and the stall is counted in public.
-			f.Winner = 2
-			f.EndReason = "house timed out"
-			houseTimeouts++
+	if f.Boss && (f.Phase == PhaseHouse || f.Phase == PhaseHouseReveal) {
+		if runtime.ChainHeight() <= f.Deadline {
+			panic("the house still has time")
 		}
+		// The house can stall but never fake a result.
+		f.Winner = 2
+		f.EndReason = "house timed out"
+		houseTimeouts++
 	} else {
+		out0, out1 := outOfTime(f, 0), outOfTime(f, 1)
 		switch {
-		case f.Acted[0] && !f.Acted[1]:
-			f.Winner = 0
-		case f.Acted[1] && !f.Acted[0]:
-			f.Winner = 1
-		default:
+		case out0 && out1:
 			f.Winner = 2
+		case out0:
+			f.Winner = 1
+		case out1:
+			f.Winner = 0
+		default:
+			panic("nobody is out of time yet")
 		}
-		f.EndReason = "timeout"
+		f.EndReason = "out of time"
 	}
 	f.Phase = PhaseDone
+	f.Running = [2]bool{false, false}
 	bk := banker.NewBanker(banker.BankerTypeRealmSend, cur)
 	settle(bk, cur.Address(), f)
+}
+
+/* ---------------- chess clock ---------------- */
+
+func now() int64 { return time.Now().Unix() }
+
+func startClock(f *Fight, side int) {
+	f.Running[side] = true
+	f.TurnStart[side] = now()
+}
+
+// stopClock charges a player for the time they took. Acting after your clock
+// ran out is refused: the other player can claim the win instead.
+func stopClock(f *Fight, side int) {
+	if !f.Running[side] {
+		return
+	}
+	used := now() - f.TurnStart[side]
+	if used > f.Clock[side] {
+		panic("your clock ran out")
+	}
+	f.Clock[side] -= used
+	f.Running[side] = false
+}
+
+// ClockLeft is how many seconds a player has left right now.
+func clockLeft(f *Fight, side int) int64 {
+	if !f.Running[side] {
+		return f.Clock[side]
+	}
+	left := f.Clock[side] - (now() - f.TurnStart[side])
+	if left < 0 {
+		return 0
+	}
+	return left
+}
+
+func outOfTime(f *Fight, side int) bool {
+	return f.Running[side] && now()-f.TurnStart[side] > f.Clock[side]
 }
 
 /* ---------------- profiles & admin ---------------- */
@@ -538,10 +593,14 @@ func applyRound(f *Fight) {
 	f.Moves = [2]rules.Move{rules.Fumble, rules.Fumble}
 	f.Acted = [2]bool{false, false}
 	f.Deadline = runtime.ChainHeight() + ActionWindow
+	f.Clock[0] += ClockIncrement
 	if f.Boss {
 		f.Phase = PhaseHouse
 	} else {
+		f.Clock[1] += ClockIncrement
 		f.Phase = PhaseCommit
+		startClock(f, 0)
+		startClock(f, 1)
 	}
 }
 

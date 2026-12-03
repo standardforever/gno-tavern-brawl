@@ -1,5 +1,5 @@
 // Networks the game can run on. The realm path is the same on each.
-export const REALM = 'gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1';
+export const REALM = 'gno.land/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v2';
 
 export const NETWORKS = {
   onyx: {

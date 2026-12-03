@@ -50,11 +50,11 @@ func renderHome() string {
 	fights.ReverseIterate("", "", func(_ string, v any) bool {
 		f := v.(*Fight)
 		if f.Phase == PhaseOpen && open < 10 {
-			out = append(out, "- [Duel #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1:fight/"+strconv.Itoa(f.ID)+") by "+nameOf(f.Players[0])+", stake "+gnot(f.Stake))
+			out = append(out, "- [Duel #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v2:fight/"+strconv.Itoa(f.ID)+") by "+nameOf(f.Players[0])+", stake "+gnot(f.Stake))
 			open++
 		}
 		if f.Phase != PhaseOpen && f.Phase != PhaseDone && f.Phase != PhaseCancelled && len(live) < 10 {
-			live = append(live, "- [Fight #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v1:fight/"+strconv.Itoa(f.ID)+"): "+nameOf(f.Players[0])+" vs "+nameOf(f.Players[1])+", round "+strconv.Itoa(f.Round))
+			live = append(live, "- [Fight #"+strconv.Itoa(f.ID)+"](/r/g163c3f80xdvfdxu6vzzx94hxrs42jesd4md8wnd/tavernbrawl/v2:fight/"+strconv.Itoa(f.ID)+"): "+nameOf(f.Players[0])+" vs "+nameOf(f.Players[1])+", round "+strconv.Itoa(f.Round))
 		}
 		return open >= 10 && len(live) >= 10
 	})
@@ -112,7 +112,8 @@ func renderFight(id int) string {
 	if f.Phase == PhaseDone || f.Phase == PhaseCancelled {
 		out = append(out, "**Result:** "+resultText(f))
 	} else {
-		out = append(out, "**Now:** "+phaseText(f)+" · round "+strconv.Itoa(f.Round)+" · deadline block "+i64(f.Deadline))
+		out = append(out, "**Now:** "+phaseText(f)+" · round "+strconv.Itoa(f.Round))
+		out = append(out, "", "Clocks: "+nameOf(f.Players[0])+" "+clockText(f, 0)+" · "+nameOf(f.Players[1])+" "+clockText(f, 1))
 	}
 	if len(f.History) > 0 {
 		out = append(out, "", "## Rounds", "| Round | "+nameOf(f.Players[0])+" | "+nameOf(f.Players[1])+" | What happened | HP after |", "|---|---|---|---|---|")
@@ -249,6 +250,10 @@ func fightJSON(f *Fight) string {
 		kv("phase", q(f.Phase)), kv("round", strconv.Itoa(f.Round)),
 		kv("actedA", strconv.FormatBool(f.Acted[0])), kv("actedB", strconv.FormatBool(f.Acted[1])),
 		kv("deadline", i64(f.Deadline)), kv("winner", strconv.Itoa(f.Winner)), kv("reason", q(f.EndReason)),
+		kv("clockA", i64(clockLeft(f, 0))), kv("clockB", i64(clockLeft(f, 1))),
+		kv("runningA", strconv.FormatBool(f.Running[0])), kv("runningB", strconv.FormatBool(f.Running[1])),
+		kv("outA", strconv.FormatBool(outOfTime(f, 0))), kv("outB", strconv.FormatBool(outOfTime(f, 1))),
+		kv("now", i64(now())),
 		kv("playerMove", q(playerMove)), kv("history", "["+strings.Join(hist, ",")+"]"),
 	}, ",") + "}"
 }
@@ -337,6 +342,18 @@ func phaseText(f *Fight) string {
 		return "the house is opening its seal"
 	}
 	return f.Phase
+}
+
+func clockText(f *Fight, side int) string {
+	if f.Boss && side == 1 {
+		return "no clock"
+	}
+	left := clockLeft(f, side)
+	t := strconv.FormatInt(left/60, 10) + ":" + strconv.FormatInt(left%60+100, 10)[1:]
+	if f.Running[side] {
+		t += " (running)"
+	}
+	return t
 }
 
 func bar(hp, max int64) string {

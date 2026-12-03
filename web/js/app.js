@@ -26,6 +26,7 @@ const TAUNTS = {
 const net = currentNetwork();
 const backend = makeBackend(net);
 const game = new Game(backend);
+if (net.id === 'demo') globalThis.tavern = { backend, game }; // for poking at demo mode from the console
 const S = { me: null, profile: null, balance: 0, live: true, busy: false, poll: null, fight: null, names: {}, autoReveal: new Set() };
 
 /* ---------------- shell ---------------- */
@@ -94,7 +95,7 @@ async function act(label, fn) {
   }
 }
 
-function stopPoll() { if (S.poll) clearInterval(S.poll); S.poll = null; S.fight = null; }
+function stopPoll() { if (S.poll) clearInterval(S.poll); if (S.ticker) clearInterval(S.ticker); S.poll = null; S.ticker = null; S.fight = null; }
 
 async function nameOf(addr, f) {
   if (!addr) return 'waiting…';
@@ -268,11 +269,44 @@ function turn(f, height) {
   return out;
 }
 
+// Clocks: the chain says how many seconds each player had at its last block;
+// between polls the page counts down locally.
+function clockNow(side) {
+  const c = S.fight?.clock;
+  if (!c) return null;
+  return c.left[side] - (c.running[side] ? Date.now() / 1000 - c.at : 0);
+}
+function clockText(left) {
+  if (left === null) return '';
+  const t = Math.max(0, Math.ceil(left));
+  return `⏱ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+}
+function tickClocks() {
+  document.querySelectorAll('.clk').forEach((el) => {
+    const side = Number(el.dataset.side), left = clockNow(side);
+    el.textContent = left !== null && left <= 0 && S.fight?.clock.running[side] ? '⏱ 0:00 out of time' : clockText(left);
+    el.classList.toggle('low', left !== null && left < 20 && S.fight?.clock.running[side]);
+    el.classList.toggle('on', !!S.fight?.clock.running[side]);
+  });
+  const claim = $('#claim');
+  if (claim) claim.hidden = !outOfTimeSide(S.fight?.g);
+}
+function outOfTimeSide(g) {
+  if (!g || g.phase === 'done' || g.phase === 'open' || g.phase === 'cancelled') return null;
+  if (g.boss && (g.phase === 'house' || g.phase === 'house-reveal')) return null;
+  // The chain says who is out of time as of its last block, so a claim
+  // shown here won't be refused for being early.
+  if (g.outA) return { side: 0 };
+  if (g.outB) return { side: 1 };
+  return null;
+}
+
 function hudSide(f, side, name) {
   const hp = side ? f.hpB : f.hpA, max = side ? f.maxB : f.maxA, pw = side ? f.powB : f.powA;
   const charm = side ? f.charmB : f.charmA;
   return `<div class="side ${side ? 'r' : 'l'}"><b>${esc(name)}</b><div class="hp"><i style="width:${max ? Math.round((hp / max) * 100) : 0}%"></i></div>
-    <div class="pw ${pw >= 100 ? 'full' : ''}"><i style="width:${pw}%"></i></div><small>${hp} HP · power ${pw >= 100 ? 'FULL' : `${pw}%`}${charm && charm !== 'none' ? ` · ${esc(CHARM_INFO[charm]?.name ?? charm)}` : ''}</small></div>`;
+    <div class="pw ${pw >= 100 ? 'full' : ''}"><i style="width:${pw}%"></i></div><small>${hp} HP · power ${pw >= 100 ? 'FULL' : `${pw}%`}${charm && charm !== 'none' ? ` · ${esc(CHARM_INFO[charm]?.name ?? charm)}` : ''}</small>
+    ${f.boss && side === 1 ? '' : `<span class="clk" data-side="${side}">${clockText(clockNow(side))}</span>`}</div>`;
 }
 
 function cardHTML(state, move) {
@@ -349,17 +383,23 @@ async function viewFight(id) {
       ${net.gnoweb ? `<a class="small" href="${net.gnoweb}/${net.realm.replace('gno.land/', '')}:fight/${f.id}" target="_blank" rel="noopener">See it on gnoweb</a>` : ''}</div>
     <div class="fightgrid"><section><div class="arena" id="arena"></div><div class="hand" id="hand"></div><div class="actions" id="actions"></div></section>
     <aside class="panel"><h3>Rounds</h3><div class="log" id="log"></div>
+      <p class="small" style="margin-top:10px">⏱ Each player has 90 seconds, plus 10 every round. Your clock only runs while the game waits for you. Run out and you lose.</p>
       <div class="chart"><span><b>Punch</b> beats Grab</span><span><b>Kick</b> beats Punch</span><span><b>Grab</b> beats Block and Kick</span><span><b>Block</b> stops Punch and Kick, +power</span><span><b>Special</b> needs full power</span></div></aside></div></div>`;
 
   S.fight = { id, seen: f.history.length, animating: false, names };
   let height = 0;
   const draw = (g) => {
     const t = turn(g, height);
+    S.fight.g = g;
+    S.fight.clock = { left: [g.clockA ?? 0, g.clockB ?? 0], running: [!!g.runningA, !!g.runningB], at: Date.now() / 1000 };
     $('#arena').innerHTML = arenaHTML(g, S.fight.names, { turn: t });
     $('#hand').innerHTML = g.phase === 'done' || t.side < 0 ? '' : handHTML(g, t);
     const acts = [];
     if (t.action === 'reveal') acts.push('<button class="btn main" id="reveal">Open my seal</button>');
-    if (t.timedOut && g.phase !== 'open') acts.push('<button class="btn" id="timeout">Claim timeout</button><span class="small">The deadline has passed.</span>');
+    const out = outOfTimeSide(g);
+    const mySide = t.side;
+    acts.push(`<span id="claim" ${out ? '' : 'hidden'}><button class="btn main" id="timeout">${out && out.side === mySide ? 'Your clock ran out' : 'Claim the win: out of time'}</button></span>`);
+    if (g.boss && (g.phase === 'house' || g.phase === 'house-reveal') && t.timedOut) acts.push('<button class="btn" id="housetimeout">The house is stalling: end this fight</button>');
     if (g.phase === 'open' && t.side === 0) acts.push(`<button class="btn" id="cancel">Cancel duel</button><span class="small">Share this page so a friend can accept: ${esc(location.href)}</span>`);
     $('#actions').innerHTML = acts.join('');
     $('#log').innerHTML = logHTML(g, S.fight.names);
@@ -376,7 +416,8 @@ async function viewFight(id) {
       act(t.action === 'play' ? `Playing ${move}` : `Sealing ${move}`, fn).then(tick, () => {});
     }));
     $('#reveal')?.addEventListener('click', () => reveal(g));
-    $('#timeout')?.addEventListener('click', () => act('Claiming the timeout', () => game.claimTimeout(g.id)).then(tick, () => {}));
+    $('#timeout')?.addEventListener('click', () => act('Claiming the win', () => game.claimTimeout(g.id)).then(tick, () => {}));
+    $('#housetimeout')?.addEventListener('click', () => act('Ending the fight', () => game.claimTimeout(g.id)).then(tick, () => {}));
     $('#cancel')?.addEventListener('click', () => act('Cancelling', () => game.cancelDuel(g.id)).then(tick, () => {}));
     $('#arena').querySelectorAll('[data-again]').forEach((b) => b.addEventListener('click', async () => {
       let nid;
@@ -406,6 +447,7 @@ async function viewFight(id) {
   try { height = await game.height(); } catch { /* ignore */ }
   draw(f);
   S.poll = setInterval(tick, net.id === 'demo' ? 700 : 2500);
+  S.ticker = setInterval(tickClocks, 250);
 }
 
 // The reveal: both cards flip together, the gnomes act it out, damage pops.
